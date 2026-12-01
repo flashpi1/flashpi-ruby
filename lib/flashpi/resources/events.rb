@@ -21,13 +21,14 @@ module Flashpi
       end
     end
 
-    # The API's own status. It needs no API key.
+    # The status of the API and of the SRI. It needs no API key.
     class Status < Internal::Resource
       response_methods :get
 
-      # Whether Flashpi is operational.
+      # Whether Flashpi is operational (`status`), and the availability of the SRI's web services
+      # per environment (`sri`, `test` and `production`), which Flashpi checks every minute.
       #
-      # @return [Hash{Symbol => Object}]
+      # @return [Hash{Symbol => Object}] the status
       def get(**options)
         send_request(operation(:get, "/v1/status", options:))
       end
