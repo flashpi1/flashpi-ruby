@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.3](https://github.com/flashpi1/flashpi-ruby/compare/v0.2.2...v0.2.3) (2026-12-01)
+
+
+### Bug fixes
+
+* **types:** add the billing error codes insufficient_credits and credits_frozen ([b5e2f8d](https://github.com/flashpi1/flashpi-ruby/commit/b5e2f8ddf2878016e21b9198400da4dbdacfb901))
+* **types:** add the billing error codes insufficient_credits and credits_frozen ([6d667ac](https://github.com/flashpi1/flashpi-ruby/commit/6d667ac47c286cbf1e19e637b77dd74651a8899b))
+
 ## [0.2.2](https://github.com/flashpi1/flashpi-ruby/compare/v0.2.1...v0.2.2) (2026-12-01)
 
 
