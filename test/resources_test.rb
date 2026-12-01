@@ -142,6 +142,27 @@ class ResourcesTest < Minitest::Test
     assert_equal "#<Flashpi::Resources::Invoices>", client.invoices.inspect
   end
 
+  # The status carries the availability of the SRI's web services per environment, which Flashpi
+  # checks every minute.
+  def test_reads_the_availability_of_the_sri_from_the_status
+    sri = { test: { status: "degraded", since: "2026-12-01T09:58:00.000Z", checkedAt: "2026-12-01T10:00:04.000Z",
+                    latencyMs: 3200 },
+            production: { status: "outage", since: "2026-12-01T09:59:00.000Z", checkedAt: "2026-12-01T10:00:10.000Z",
+                          latencyMs: nil } }
+    api = fake_api(json_response({ status: "operational", sri: }))
+    status = api.client.status.get
+    assert_equal "degraded", status.dig(:sri, :test, :status)
+    assert_equal 3200, status.dig(:sri, :test, :latencyMs)
+    assert_equal "outage", status.dig(:sri, :production, :status)
+    assert_nil status.dig(:sri, :production, :latencyMs)
+    assert typed?(status, "::Flashpi::Types::status")
+    refute typed?({ status: "operational" }, "::Flashpi::Types::status")
+    unknown = { status: "unknown", since: nil, checkedAt: nil, latencyMs: nil }
+    assert typed?(unknown, "::Flashpi::Types::sri_environment_status")
+    refute typed?(unknown.merge(status: "down"), "::Flashpi::Types::sri_environment_status")
+    assert typed?(%w[operational degraded outage unknown], "::Array[::Flashpi::Types::sri_environment_status_status]")
+  end
+
   def test_with_response_is_fiber_local
     api = fake_api(json_response({ a: 1 }), json_response({ b: 2 }))
     result = api.client.status.with_response.get
