@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/flashpi1/flashpi-ruby/compare/v0.2.1...v0.2.2) (2026-12-01)
+
+
+### Bug fixes
+
+* **types:** sync the API contract of 2026-12-01 ([e39dc2a](https://github.com/flashpi1/flashpi-ruby/commit/e39dc2aaeb2e1d2eb22174632c31f646f1279966))
+
 ## [0.2.1](https://github.com/flashpi1/flashpi-ruby/compare/v0.2.0...v0.2.1) (2026-11-25)
 
 
