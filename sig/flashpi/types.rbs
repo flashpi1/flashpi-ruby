@@ -1791,14 +1791,53 @@ module Flashpi
     # No options yet: send an empty object or no body.
     type send_document_email = {}
 
-    # Public status of the Flashpi API. Components and SRI notices are on the status page,
-    # https://flashpi.com.ec/status.
-    type status = {
-      # Overall status of Flashpi.
-      status: status_status
+    # Availability of one SRI environment's web services, as Flashpi checks them every minute from
+    # its servers: the reception service's WSDL and a query of the authorization service that
+    # creates nothing.
+    type sri_environment_status = {
+      # `operational`: both web services answered in the latest check. `degraded`: they answered,
+      # the slower one in 3 seconds or more. `outage`: two checks in a row failed (no answer within
+      # 10 seconds, an HTTP error or an unexpected answer); while the SRI does not answer, Flashpi
+      # keeps the documents and retries them. `unknown`: no recent check (none answered yet, or the
+      # latest is more than 5 minutes old).
+      status: sri_environment_status_status,
+
+      # Since when `status` holds; null while it is `unknown`. Format: date-time.
+      since: String?,
+
+      # When the latest check finished; null before the first one. Format: date-time.
+      checkedAt: String?,
+
+      # The slower web service's answer time in the latest check, in milliseconds; null when the
+      # status is `outage` or `unknown`, or when the latest check failed.
+      latencyMs: Integer?
     }
 
-    # Overall status of Flashpi.
+    # `operational`: both web services answered in the latest check. `degraded`: they answered, the
+    # slower one in 3 seconds or more. `outage`: two checks in a row failed (no answer within 10
+    # seconds, an HTTP error or an unexpected answer); while the SRI does not answer, Flashpi keeps
+    # the documents and retries them. `unknown`: no recent check (none answered yet, or the latest
+    # is more than 5 minutes old).
+    type sri_environment_status_status = "operational" | "degraded" | "outage" | "unknown"
+
+    # Availability of the SRI per environment: `test` is the pruebas environment (documents of test
+    # keys), `production` the production one (documents of live keys).
+    type sri_status = {
+      test: sri_environment_status,
+      production: sri_environment_status
+    }
+
+    # Public status of the Flashpi API and of the SRI. The status page,
+    # https://flashpi.com.ec/status, also shows the console, the docs and the notices.
+    type status = {
+      # Overall status of Flashpi: `operational` whenever the API answers.
+      status: status_status,
+
+      # Availability of the SRI's web services per environment.
+      sri: sri_status
+    }
+
+    # Overall status of Flashpi: `operational` whenever the API answers.
     type status_status = "operational"
 
     # The supplier document whose taxes are withheld, usually an invoice.
