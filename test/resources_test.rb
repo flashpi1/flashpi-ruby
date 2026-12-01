@@ -56,6 +56,25 @@ class ResourcesTest < Minitest::Test
     refute typed?([{ code: "expired", message: "x" }], "::Array[::Flashpi::Types::certificate_warning]")
   end
 
+  # The holder's company is `companyName`, never the CA's own name that some CAs write in the subject's
+  # O (`organization`). Both new fields are null when the certificate states none (a natural person).
+  def test_reads_the_company_and_job_title_of_an_onboarding_holder
+    company = { commonName: "MARIA JOSE PEREZ LOPEZ", organization: "SECURITY DATA S.A. 2",
+                companyName: "SUPERMERCADOS LA PRADERA S.A.", jobTitle: "REPRESENTANTE LEGAL" }
+    person = { commonName: "JUAN CARLOS TORRES VERA", organization: nil, companyName: nil, jobTitle: nil }
+    api = fake_api(json_response(onboarding_body(company)), json_response(onboarding_body(person)))
+    onboarding = api.client.issuer_onboardings.create({ file: P12, password: "x" })
+    holder = onboarding.dig(:certificate, :holder)
+    assert_equal "SUPERMERCADOS LA PRADERA S.A.", holder[:companyName]
+    assert_equal "REPRESENTANTE LEGAL", holder[:jobTitle]
+    assert_equal "SECURITY DATA S.A. 2", holder[:organization]
+    assert_equal person, api.client.issuer_onboardings.get(ID).dig(:certificate, :holder)
+    assert typed?(onboarding, "::Flashpi::Types::issuer_onboarding")
+    assert typed?(person, "::Flashpi::Types::issuer_onboarding_holder")
+    refute typed?(company.merge(companyName: 1), "::Flashpi::Types::issuer_onboarding_holder")
+    refute typed?(company.merge(jobTitle: 1), "::Flashpi::Types::issuer_onboarding_holder")
+  end
+
   def test_sends_the_same_multipart_body_on_every_attempt
     api = fake_api(network_error, json_response({ id: "onb" }))
     file = StringIO.new(P12)
@@ -123,6 +142,27 @@ class ResourcesTest < Minitest::Test
     assert_equal "#<Flashpi::Resources::Invoices>", client.invoices.inspect
   end
 
+  # The status carries the availability of the SRI's web services per environment, which Flashpi
+  # checks every minute.
+  def test_reads_the_availability_of_the_sri_from_the_status
+    sri = { test: { status: "degraded", since: "2026-12-01T09:58:00.000Z", checkedAt: "2026-12-01T10:00:04.000Z",
+                    latencyMs: 3200 },
+            production: { status: "outage", since: "2026-12-01T09:59:00.000Z", checkedAt: "2026-12-01T10:00:10.000Z",
+                          latencyMs: nil } }
+    api = fake_api(json_response({ status: "operational", sri: }))
+    status = api.client.status.get
+    assert_equal "degraded", status.dig(:sri, :test, :status)
+    assert_equal 3200, status.dig(:sri, :test, :latencyMs)
+    assert_equal "outage", status.dig(:sri, :production, :status)
+    assert_nil status.dig(:sri, :production, :latencyMs)
+    assert typed?(status, "::Flashpi::Types::status")
+    refute typed?({ status: "operational" }, "::Flashpi::Types::status")
+    unknown = { status: "unknown", since: nil, checkedAt: nil, latencyMs: nil }
+    assert typed?(unknown, "::Flashpi::Types::sri_environment_status")
+    refute typed?(unknown.merge(status: "down"), "::Flashpi::Types::sri_environment_status")
+    assert typed?(%w[operational degraded outage unknown], "::Array[::Flashpi::Types::sri_environment_status_status]")
+  end
+
   def test_with_response_is_fiber_local
     api = fake_api(json_response({ a: 1 }), json_response({ b: 2 }))
     result = api.client.status.with_response.get
@@ -139,5 +179,16 @@ class ResourcesTest < Minitest::Test
       subject: "CN=PRUEBA", issuedBy: "CN=AC PRUEBA", serialNumber: "01", validFrom: "2026-01-01T00:00:00.000Z",
       validUntil: "2028-01-01T00:00:00.000Z", sha256Fingerprint: "ab" * 32, ruc: "1790012345001", revocation: nil,
       rejection: nil, warnings:, createdAt: "2026-11-24T10:00:00.000Z", updatedAt: "2026-11-24T10:00:00.000Z" }
+  end
+
+  # A `ready` onboarding of a certificate with that holder, as the API returns it.
+  def onboarding_body(holder)
+    certificate = { serialNumber: "4f2a9c01", validFrom: "2026-01-01T00:00:00.000Z",
+                    validTo: "2028-01-01T00:00:00.000Z", holder:,
+                    issuingCa: { code: "SECURITY_DATA", displayName: "Security Data" },
+                    identification: { ruc: "1790012345001", rucSource: "certificate", cedula: nil } }
+    { id: ID, status: "ready", expiresAt: "2026-12-02T10:00:00.000Z", rejection: nil, certificate:,
+      proposedRuc: "1790012345001", rucNeedsConfirmation: false, existingIssuer: nil, sri: nil, prefill: nil,
+      completed: nil, createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:05.000Z" }
   end
 end

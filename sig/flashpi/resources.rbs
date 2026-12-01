@@ -659,7 +659,7 @@ module Flashpi
       ) -> APIResponse[Types::event]
     end
 
-    # The API's own status.
+    # The status of the API and of the SRI.
     class Status < Internal::Resource
       def with_response: () -> Status::WithResponse
 
