@@ -161,6 +161,22 @@ class RetriesTest < Minitest::Test
     assert_equal 1, api.sent.size
   end
 
+  def test_does_not_retry_a_402_without_credits
+    api = fake_api(problem(402, "insufficient_credits"))
+    error = assert_raises(Flashpi::APIError) { issue(api) }
+    assert_instance_of Flashpi::APIError, error
+    assert_equal 402, error.status
+    assert_equal "insufficient_credits", error.code
+    assert_equal 1, api.sent.size
+  end
+
+  def test_does_not_retry_frozen_credits
+    api = fake_api(problem(403, "credits_frozen"))
+    error = assert_raises(Flashpi::PermissionDeniedError) { issue(api) }
+    assert_equal "credits_frozen", error.code
+    assert_equal 1, api.sent.size
+  end
+
   def test_does_not_retry_a_501
     api = fake_api(raw(501))
     assert_raises(Flashpi::InternalServerError) { api.client.status.get }

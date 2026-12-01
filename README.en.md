@@ -151,17 +151,18 @@ rescue Flashpi::APIError => e
 end
 ```
 
-| Class                               | Status | Examples of `code`                                          |
-| ----------------------------------- | ------ | ----------------------------------------------------------- |
-| `Flashpi::BadRequestError`          | 400    | `malformed_json`, `invalid_idempotency_key`                 |
-| `Flashpi::AuthenticationError`      | 401    | `authentication_required`, `invalid_api_key`                |
-| `Flashpi::PermissionDeniedError`    | 403    | `key_read_only`, `key_scope_mismatch`, `ip_not_allowed`     |
-| `Flashpi::NotFoundError`            | 404    | `not_found`                                                 |
-| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `ride_not_available`             |
-| `Flashpi::UnprocessableEntityError` | 422    | `validation_failed`, `total_mismatch`                       |
-| `Flashpi::RateLimitError`           | 429    | `demo_issuer_quota_exceeded`, `account_email_limit_reached` |
-| `Flashpi::InternalServerError`      | 5xx    | `internal_error`                                            |
-| `Flashpi::APIConnectionError`       | —      | no answer (network); `APITimeoutError` when it timed out    |
+| Class                               | Status | Examples of `code`                                                        |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------- |
+| `Flashpi::BadRequestError`          | 400    | `malformed_json`, `invalid_idempotency_key`                               |
+| `Flashpi::AuthenticationError`      | 401    | `authentication_required`, `invalid_api_key`                              |
+| `Flashpi::APIError`                 | 402    | `insufficient_credits`                                                    |
+| `Flashpi::PermissionDeniedError`    | 403    | `key_read_only`, `key_scope_mismatch`, `ip_not_allowed`, `credits_frozen` |
+| `Flashpi::NotFoundError`            | 404    | `not_found`                                                               |
+| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `ride_not_available`                           |
+| `Flashpi::UnprocessableEntityError` | 422    | `validation_failed`, `total_mismatch`                                     |
+| `Flashpi::RateLimitError`           | 429    | `demo_issuer_quota_exceeded`, `account_email_limit_reached`               |
+| `Flashpi::InternalServerError`      | 5xx    | `internal_error`                                                          |
+| `Flashpi::APIConnectionError`       | —      | no answer (network); `APITimeoutError` when it timed out                  |
 
 They all extend `Flashpi::Error`. Some errors carry extra data in `error.problem`, such as
 `documentId`, `limit`, `resetsAt` or `rideStatus`. For messages in Spanish:
@@ -206,6 +207,10 @@ thread) raises no `Flashpi::Error` and has no key: if you do that to issuing cal
 
 Daily limits (such as the demo issuer's quota) are not retried: they are raised as a
 `Flashpi::RateLimitError` with `retry_after` in seconds.
+
+A 402 `insufficient_credits` (the account has no credits left for a live document; test
+documents stay free) and a 403 `credits_frozen` (the account's credits are on hold while Flashpi
+reviews a payment; contact soporte@flashpi.com.ec) are not retried either.
 
 ## Webhooks
 
