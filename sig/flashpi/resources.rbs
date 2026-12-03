@@ -299,6 +299,13 @@ module Flashpi
         ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
         ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
       ) -> Types::certificate
+
+      def delete: (
+        String issuer_id,
+        String certificate_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Types::certificate
     end
 
     # `Certificates`'s methods, returning an APIResponse with the HTTP status, headers and request id.
@@ -320,6 +327,13 @@ module Flashpi
       ) -> APIResponse[Page[Types::certificate]]
 
       def get: (
+        String issuer_id,
+        String certificate_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Types::certificate]
+
+      def delete: (
         String issuer_id,
         String certificate_id,
         ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,

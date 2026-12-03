@@ -75,6 +75,53 @@ class ResourcesTest < Minitest::Test
     refute typed?(company.merge(jobTitle: 1), "::Flashpi::Types::issuer_onboarding_holder")
   end
 
+  # A deleted certificate keeps its public data, with status `deleted` and `deletedAt`.
+  def test_deletes_a_certificate_and_returns_it
+    deleted = certificate_body([]).merge(status: "deleted", usable: false, deletedAt: "2026-12-02T15:00:00.000Z")
+    api = fake_api(json_response(deleted), json_response(deleted))
+    certificate = api.client.issuers.certificates.delete(ID, OTHER_ID)
+    attempt = api.sent.first
+    assert_equal [:delete, "/v1/issuers/#{ID}/certificates/#{OTHER_ID}"], [attempt.http_method, attempt.target]
+    assert_nil attempt.content
+    refute attempt.headers.key?("idempotency-key")
+    assert_equal "deleted", certificate[:status]
+    assert_equal "2026-12-02T15:00:00.000Z", certificate[:deletedAt]
+    assert typed?(certificate, "::Flashpi::Types::certificate")
+    result = api.client.issuers.certificates.with_response.delete(ID, OTHER_ID)
+    assert_equal [200, deleted], [result.status, result.data]
+    assert_nil certificate_body([])[:deletedAt]
+    assert typed?(certificate_body([]), "::Flashpi::Types::certificate")
+    refute typed?(certificate_body([]).merge(deletedAt: 1), "::Flashpi::Types::certificate")
+    refute typed?("removed", "::Flashpi::Types::certificate_status")
+  end
+
+  def test_does_not_retry_a_certificate_in_use
+    api = fake_api(problem(409, "certificate_in_use"))
+    error = assert_raises(Flashpi::ConflictError) { api.client.issuers.certificates.delete(ID, OTHER_ID) }
+    assert_equal "certificate_in_use", error.code
+    assert_equal 1, api.sent.size
+    test_key = fake_api(problem(403, "live_key_required"))
+    assert_raises(Flashpi::PermissionDeniedError) { test_key.client.issuers.certificates.delete(ID, OTHER_ID) }
+    assert_equal 1, test_key.sent.size
+  end
+
+  # A 503 `service_unavailable`: the certificate is deleted, but its erasure must finish. Deleting it
+  # again finishes it, and the SDK's retry does.
+  def test_deletes_a_certificate_again_after_a_503
+    deleted = certificate_body([]).merge(status: "deleted", usable: false, deletedAt: "2026-12-02T15:00:00.000Z")
+    api = fake_api(problem(503, "service_unavailable"), json_response(deleted))
+    assert_equal deleted, api.client.issuers.certificates.delete(ID, OTHER_ID)
+    assert_equal %i[delete delete], api.sent.map(&:http_method)
+  end
+
+  # Deleting a deleted certificate answers it again, so a 404 on a retry is a certificate that does
+  # not exist, not one an earlier attempt deleted.
+  def test_raises_a_certificate_404_even_on_a_retry
+    api = fake_api(network_error("socket hang up"), problem(404, "not_found"))
+    assert_raises(Flashpi::NotFoundError) { api.client.issuers.certificates.delete(ID, OTHER_ID) }
+    assert_equal 2, api.sent.size
+  end
+
   def test_sends_the_same_multipart_body_on_every_attempt
     api = fake_api(network_error, json_response({ id: "onb" }))
     file = StringIO.new(P12)
@@ -178,7 +225,8 @@ class ResourcesTest < Minitest::Test
     { id: OTHER_ID, issuerId: ID, environment: "test", allModes: false, status: "accepted", usable: true,
       subject: "CN=PRUEBA", issuedBy: "CN=AC PRUEBA", serialNumber: "01", validFrom: "2026-01-01T00:00:00.000Z",
       validUntil: "2028-01-01T00:00:00.000Z", sha256Fingerprint: "ab" * 32, ruc: "1790012345001", revocation: nil,
-      rejection: nil, warnings:, createdAt: "2026-11-24T10:00:00.000Z", updatedAt: "2026-11-24T10:00:00.000Z" }
+      rejection: nil, warnings:, deletedAt: nil, createdAt: "2026-11-24T10:00:00.000Z",
+      updatedAt: "2026-11-24T10:00:00.000Z" }
   end
 
   # A `ready` onboarding of a certificate with that holder, as the API returns it.

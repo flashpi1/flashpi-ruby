@@ -32,6 +32,7 @@ class OperationsTest < Minitest::Test
     "certificatesUpload" => "issuers.certificates.upload",
     "certificatesList" => "issuers.certificates.list",
     "certificatesGet" => "issuers.certificates.get",
+    "certificatesDelete" => "issuers.certificates.delete",
     "issuerOnboardingsCreate" => "issuer_onboardings.create",
     "issuerOnboardingsGet" => "issuer_onboardings.get",
     "issuerOnboardingsComplete" => "issuer_onboardings.complete",

@@ -88,7 +88,7 @@ module Flashpi
       PATH = "/v1/issuers/{}/certificates"
       ITEM = "/v1/issuers/{}/certificates/{}"
 
-      response_methods :upload, :list, :get
+      response_methods :upload, :list, :get, :delete
 
       # Uploads a .p12 for the issuer, for the mode of the API key only (test or live). To renew
       # the certificate of both modes, start an `issuer_onboardings.create` with it instead.
@@ -115,6 +115,23 @@ module Flashpi
       # @return [Hash{Symbol => Object}] the certificate
       def get(issuer_id, certificate_id, **options)
         send_request(operation(:get, ITEM, issuer_id, certificate_id, options:))
+      end
+
+      # Deletes a certificate: its .p12 and password are erased at once and it never signs again.
+      # It keeps its public data (subject, serial number, fingerprint, validity) with status
+      # `deleted` and `deletedAt`, so the documents it signed stay explainable. Until another
+      # certificate is accepted, the issuer's new documents end `failed` (`certificate_required`):
+      # to replace a signature, upload the new one first.
+      #
+      # Refused with 409 `certificate_in_use` while documents are being signed with it or while it
+      # is still `processing` (try again in a few minutes), and with 403 `live_key_required` when a
+      # test key deletes a certificate of both modes (`allModes`) of an issuer with live documents.
+      # A 503 `service_unavailable` means it is deleted but the erasure must finish: delete it
+      # again (the SDK's retries already do). Deleting a deleted certificate changes nothing.
+      #
+      # @return [Hash{Symbol => Object}] the deleted certificate
+      def delete(issuer_id, certificate_id, **options)
+        send_request(operation(:delete, ITEM, issuer_id, certificate_id, options:))
       end
     end
 
@@ -166,9 +183,8 @@ module Flashpi
       end
 
       # Deletes an issuer that has no documents and no certificates, with its establishments,
-      # emission points and issuer-scoped API keys. Otherwise 409 `resource_in_use`: certificates
-      # cannot be deleted, so an issuer that ever had a .p12 (one from `issuer_onboardings` too)
-      # stays.
+      # emission points and issuer-scoped API keys. Otherwise 409 `resource_in_use`, while
+      # documents or certificates reference it.
       #
       # @return [nil]
       def delete(issuer_id, **options)
