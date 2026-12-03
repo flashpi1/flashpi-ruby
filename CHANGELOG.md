@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/flashpi1/flashpi-ruby/compare/v0.3.0...v0.3.1) (2026-12-03)
+
+
+### Bug fixes
+
+* **types:** add the error codes of the SRI rules checked at issue ([cd1a483](https://github.com/flashpi1/flashpi-ruby/commit/cd1a48350945d702a0603d4169ad2cd79f17e051))
+* **types:** the error codes of the SRI rules checked at issue ([4851f85](https://github.com/flashpi1/flashpi-ruby/commit/4851f854fb556dc48a5b245af5113bab60564c32))
+
 ## [0.3.0](https://github.com/flashpi1/flashpi-ruby/compare/v0.2.3...v0.3.0) (2026-12-03)
 
 
