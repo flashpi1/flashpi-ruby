@@ -122,6 +122,105 @@ class ResourcesTest < Minitest::Test
     assert_equal 2, api.sent.size
   end
 
+  def test_creates_an_export_with_an_idempotency_key_its_retry_repeats
+    body = { issuerId: ID, issueDateFrom: "2026-11-01", issueDateTo: "2026-11-30" }
+    api = fake_api(network_error, json_response(export_body, 202))
+    export = api.client.exports.create(body)
+    assert_equal(%i[post post], api.sent.map(&:http_method))
+    assert_equal(["/v1/exports"] * 2, api.sent.map(&:target))
+    assert_equal JSON.generate(body), api.sent[0].content
+    assert_equal "application/json", api.sent[0].headers["content-type"]
+    key = api.sent[0].headers["idempotency-key"]
+    refute_nil key
+    assert_equal key, api.sent[1].headers["idempotency-key"]
+    assert_equal export_body, export
+    assert typed?(body, "::Flashpi::Types::create_export")
+    refute typed?(body.except(:issueDateTo), "::Flashpi::Types::create_export")
+    mine = fake_api(json_response(export_body, 202))
+    result = mine.client.exports.with_response.create(body, idempotency_key: "export-2026-11")
+    assert_equal [202, export_body], [result.status, result.data]
+    assert_equal "export-2026-11", mine.sent.first.headers["idempotency-key"]
+  end
+
+  # An export starts with its counts, dates and failure null; once completed they are set.
+  def test_reads_an_export_with_its_nulls
+    completed = export_body.merge(status: "completed", documentCount: 124, processedCount: 124, xmlCount: 118,
+                                  pdfCount: 117, sizeBytes: 3_481_920, startedAt: "2026-12-02T15:04:12.000Z",
+                                  completedAt: "2026-12-02T15:05:40.000Z", expiresAt: "2026-12-09T15:05:40.000Z")
+    failed = export_body.merge(status: "failed", documentCount: 3, processedCount: 1, failureCode: "build_failed",
+                               startedAt: "2026-12-02T15:04:12.000Z")
+    api = fake_api(json_response(export_body), json_response(completed), json_response(failed))
+    queued = api.client.exports.get(OTHER_ID)
+    assert_equal [:get, "/v1/exports/#{OTHER_ID}"], [api.sent[0].http_method, api.sent[0].target]
+    assert_nil api.sent[0].content
+    refute api.sent[0].headers.key?("idempotency-key")
+    %i[documentCount xmlCount pdfCount sizeBytes failureCode startedAt completedAt expiresAt].each do |name|
+      assert_includes queued, name
+      assert_nil queued[name], name
+    end
+    assert_equal 0, queued[:processedCount]
+    assert_equal 3_481_920, api.client.exports.get(OTHER_ID)[:sizeBytes]
+    assert_equal "build_failed", api.client.exports.get(OTHER_ID)[:failureCode]
+    [export_body, completed, failed].each { |export| assert typed?(export, "::Flashpi::Types::export") }
+    refute typed?(export_body.except(:processedCount), "::Flashpi::Types::export")
+    refute typed?(export_body.merge(environment: "sandbox"), "::Flashpi::Types::export")
+    assert typed?(%w[queued processing completed failed expired], "::Array[::Flashpi::Types::export_status]")
+  end
+
+  # A status this gem does not know yet reads as the API sent it: models are the API's hashes.
+  def test_reads_an_export_in_a_status_it_does_not_know
+    api = fake_api(json_response(export_body.merge(status: "archived")))
+    assert_equal "archived", api.client.exports.get(OTHER_ID)[:status]
+    refute typed?("archived", "::Flashpi::Types::export_status")
+  end
+
+  def test_lists_exports_by_issuer_and_status_across_pages
+    first = export_body.merge(id: "exp_1")
+    api = fake_api(page([first], "cur_2"), page([export_body.merge(id: "exp_2", status: "expired")]))
+    exports = api.client.exports.list({ issuerId: ID, status: "expired", limit: 1 })
+    assert_equal(%w[exp_1 exp_2], exports.map { |export| export[:id] })
+    assert_equal ["/v1/exports?issuerId=#{ID}&status=expired&limit=1",
+                  "/v1/exports?issuerId=#{ID}&status=expired&limit=1&cursor=cur_2"], api.sent.map(&:target)
+    assert_equal([[first], true, "cur_2"], [exports.data, exports.has_more?, exports.next_cursor])
+    assert typed?({ issuerId: ID, status: "failed", limit: 20, cursor: "c" }, "::Flashpi::Types::export_list_params")
+    refute typed?("done", "::Flashpi::Types::exports_list_query_status")
+    everything = fake_api(page([]))
+    everything.client.exports.list
+    assert_equal "/v1/exports", everything.sent.first.target
+  end
+
+  # The link only: the ZIP comes straight from storage, fetched without the API key.
+  def test_gets_the_download_link_of_an_export
+    link = { url: "https://flashpi-exports.s3.us-east-1.amazonaws.com/live/x.zip?X-Amz-Signature=abc",
+             expiresAt: "2026-12-02T15:14:02.000Z", filename: "flashpi-export-1790012345001-2026-11-01-2026-11-30.zip" }
+    api = fake_api(json_response(link), json_response(link))
+    assert_equal link, api.client.exports.download_link(OTHER_ID)
+    attempt = api.sent.first
+    assert_equal [:get, "/v1/exports/#{OTHER_ID}/download"], [attempt.http_method, attempt.target]
+    refute attempt.headers.key?("idempotency-key")
+    assert_equal "req_123", api.client.exports.with_response.download_link(OTHER_ID).request_id
+    assert_equal 2, api.sent.size
+    assert typed?(link, "::Flashpi::Types::export_download")
+    refute typed?(link.except(:url), "::Flashpi::Types::export_download")
+  end
+
+  def test_raises_the_errors_of_exports_without_retrying_them
+    busy = fake_api(problem(409, "export_in_progress"))
+    error = assert_raises(Flashpi::ConflictError) do
+      busy.client.exports.create({ issuerId: ID, issueDateFrom: "2026-11-01", issueDateTo: "2026-11-30" })
+    end
+    assert_equal "export_in_progress", error.code
+    assert_equal busy.sent.first.headers["idempotency-key"], error.idempotency_key
+    not_ready = fake_api(problem(409, "export_not_ready"))
+    error = assert_raises(Flashpi::ConflictError) { not_ready.client.exports.download_link(OTHER_ID) }
+    assert_equal "export_not_ready", error.code
+    expired = fake_api(problem(410, "export_expired"))
+    error = assert_raises(Flashpi::APIError) { expired.client.exports.download_link(OTHER_ID) }
+    assert_instance_of Flashpi::APIError, error
+    assert_equal [410, "export_expired"], [error.status, error.code]
+    [busy, not_ready, expired].each { |api| assert_equal 1, api.sent.size }
+  end
+
   def test_sends_the_same_multipart_body_on_every_attempt
     api = fake_api(network_error, json_response({ id: "onb" }))
     file = StringIO.new(P12)
@@ -227,6 +326,13 @@ class ResourcesTest < Minitest::Test
       validUntil: "2028-01-01T00:00:00.000Z", sha256Fingerprint: "ab" * 32, ruc: "1790012345001", revocation: nil,
       rejection: nil, warnings:, deletedAt: nil, createdAt: "2026-11-24T10:00:00.000Z",
       updatedAt: "2026-11-24T10:00:00.000Z" }
+  end
+
+  # A `queued` export as the API returns it from its creation.
+  def export_body
+    { id: OTHER_ID, issuerId: ID, environment: "live", status: "queued", issueDateFrom: "2026-11-01",
+      issueDateTo: "2026-11-30", documentCount: nil, processedCount: 0, xmlCount: nil, pdfCount: nil, sizeBytes: nil,
+      failureCode: nil, createdAt: "2026-12-02T15:04:11.218Z", startedAt: nil, completedAt: nil, expiresAt: nil }
   end
 
   # A `ready` onboarding of a certificate with that holder, as the API returns it.

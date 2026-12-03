@@ -62,6 +62,9 @@ module Flashpi
     # Filters of `events.list`.
     type event_list_params = events_list_query
 
+    # Filters of `exports.list`.
+    type export_list_params = exports_list_query
+
     # Filters of `webhook_endpoints.deliveries.list`.
     type webhook_delivery_list_params = webhook_endpoints_deliveries_list_query
 

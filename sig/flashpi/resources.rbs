@@ -107,6 +107,67 @@ module Flashpi
       ) -> APIResponse[Types::document]
     end
 
+    # Bulk exports of an issuer's documents: a ZIP with their authorized XML and RIDE (PDF).
+    class Exports < Internal::Resource
+      PATH: String
+      ITEM: String
+
+      def with_response: () -> Exports::WithResponse
+
+      def create: (
+        Types::create_export body,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Types::export
+
+      def list: (
+        ?Types::export_list_params? params,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Page[Types::export]
+
+      def get: (
+        String export_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Types::export
+
+      def download_link: (
+        String export_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Types::export_download
+    end
+
+    # `Exports`'s methods, returning an APIResponse with the HTTP status, headers and request id.
+    class Exports::WithResponse < Internal::ResponseView
+      def initialize: (Exports resource) -> void
+
+      def create: (
+        Types::create_export body,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Types::export]
+
+      def list: (
+        ?Types::export_list_params? params,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Page[Types::export]]
+
+      def get: (
+        String export_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Types::export]
+
+      def download_link: (
+        String export_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Types::export_download]
+    end
+
     # Emission points (the second 3-digit series code) of an establishment.
     class EmissionPoints < Internal::Resource
       PATH: String
