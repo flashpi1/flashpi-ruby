@@ -5,8 +5,9 @@ Ecuador, para Ruby.
 
 [English](https://github.com/flashpi1/flashpi-ruby/blob/main/README.en.md)
 
-- Las 45 operaciones de la API: los seis comprobantes, documentos (XML, RIDE en PDF, correo),
-  emisores con establecimientos, puntos de emisión y certificados .p12, webhooks y eventos.
+- Las 50 operaciones de la API: los seis comprobantes, documentos (XML, RIDE en PDF, correo),
+  exportaciones de documentos, emisores con establecimientos, puntos de emisión y certificados
+  .p12, webhooks y eventos.
 - Un cliente (`Flashpi::Client`) que puedes compartir entre hilos y que reutiliza sus conexiones.
 - Firmas RBS generadas del documento OpenAPI de la API: Steep y los editores que leen RBS conocen
   cada campo.
@@ -158,7 +159,8 @@ end
 | `Flashpi::APIError`                 | 402    | `insufficient_credits`                                                    |
 | `Flashpi::PermissionDeniedError`    | 403    | `key_read_only`, `key_scope_mismatch`, `ip_not_allowed`, `credits_frozen` |
 | `Flashpi::NotFoundError`            | 404    | `not_found`                                                               |
-| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `ride_not_available`                           |
+| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `ride_not_available`, `certificate_in_use`     |
+| `Flashpi::APIError`                 | 410    | `export_expired`                                                          |
 | `Flashpi::UnprocessableEntityError` | 422    | `validation_failed`, `total_mismatch`                                     |
 | `Flashpi::RateLimitError`           | 429    | `demo_issuer_quota_exceeded`, `account_email_limit_reached`               |
 | `Flashpi::InternalServerError`      | 5xx    | `internal_error`                                                          |
@@ -328,6 +330,63 @@ flujo con el .p12 nuevo: Flashpi reconoce el RUC (`existingIssuer`) y `complete`
 agrega el certificado. En cambio,
 `flashpi.issuers.certificates.upload(issuer_id, { file: ..., password: ... })` sube un
 certificado solo para el modo de la clave que usas (pruebas o producción).
+
+Para **eliminar un certificado** (una firma que reemplazaste o una que subiste por error):
+
+```ruby
+certificate = flashpi.issuers.certificates.delete(issuer_id, certificate_id)
+puts certificate[:status] # "deleted", desde certificate[:deletedAt]
+```
+
+Su .p12 y su contraseña se borran de inmediato y nunca vuelve a firmar. Sus datos públicos
+(sujeto, número de serie, huella, vigencia) se conservan, así los documentos que firmó siguen
+explicables. Hasta que se acepte otro certificado, los documentos nuevos del emisor fallan con
+`certificate_required`: para reemplazar una firma, sube primero la nueva. Mientras se firman
+documentos con él, o mientras sigue en `processing`, lanza un `Flashpi::ConflictError` con `code`
+`certificate_in_use`: inténtalo de nuevo en unos minutos. Eliminar un certificado ya eliminado no
+cambia nada.
+
+## Exportaciones
+
+Una exportación reúne en un ZIP los documentos de un emisor de un rango de fechas de emisión: el
+XML autorizado y el RIDE (PDF) de cada documento autorizado, e `index.csv`, una lista de todos
+los documentos de esas fechas en cualquier estado. Las fechas son fechas de Ecuador, ambas
+incluidas, de hasta un año y ninguna posterior a hoy. Las claves de pruebas exportan documentos de
+pruebas y las de producción, de producción. Las exportaciones son gratis. Crear una necesita una
+clave con acceso de lectura y escritura; cualquier clave las lee.
+
+```ruby
+export = flashpi.exports.create({ issuerId: issuer_id, issueDateFrom: "2026-11-01", issueDateTo: "2026-11-30" })
+puts export[:status] # "queued"
+```
+
+Flashpi arma el ZIP en segundo plano. Para saber cuándo está listo, suscribe un endpoint de
+webhooks a `export.completed` y `export.failed` (ver Webhooks; su `event[:data]` es la
+exportación), o léela con `flashpi.exports.get(export[:id])` hasta que su `status` sea
+`completed` o `failed`. `flashpi.exports.list({ issuerId: issuer_id })` lista las exportaciones,
+de la más nueva a la más antigua. Un emisor tiene una sola exportación de cada modo en cola o en
+preparación a la vez: otra lanza un `Flashpi::ConflictError` con `code` `export_in_progress`.
+
+Cuando la exportación está `completed`, pide su enlace de descarga y descarga el ZIP desde `url`
+con una petición HTTP simple, **sin** el encabezado `Authorization`: el enlace lleva su propia
+firma, y tu clave de API nunca debe llegar al almacenamiento.
+
+```ruby
+require "net/http"
+
+link = flashpi.exports.download_link(export_id) # { url:, expiresAt:, filename: }
+Net::HTTP.get_response(URI(link[:url])) do |response|
+  raise "La descarga falló con #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+
+  File.open(link[:filename], "wb") { |file| response.read_body { |chunk| file.write(chunk) } }
+end
+```
+
+El enlace funciona 5 minutos (una descarga que ya empezó termina): pide uno nuevo cada vez que lo
+necesites, hasta que el ZIP se borre 7 días después de armarse. Antes de que la exportación esté
+`completed`, o si `failed`, `download_link` lanza un `Flashpi::ConflictError` con `code`
+`export_not_ready`; una vez borrado el ZIP, un `Flashpi::APIError` con estado 410 y `code`
+`export_expired`.
 
 ## Opciones
 
