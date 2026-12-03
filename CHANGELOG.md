@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0](https://github.com/flashpi1/flashpi-ruby/compare/v0.2.3...v0.3.0) (2026-12-03)
+
+
+### Features
+
+* bulk exports and certificate deletion ([4134e44](https://github.com/flashpi1/flashpi-ruby/commit/4134e44638ed84832ba2a0b1a2ef331d5840752c))
+* **certificates:** delete a certificate ([5311771](https://github.com/flashpi1/flashpi-ruby/commit/53117718ea654d3bc21158242f84a3419ba5c4a9))
+* **exports:** export an issuer's documents ([7788722](https://github.com/flashpi1/flashpi-ruby/commit/77887228e477f931d38d686fced9a83a510b5e3f))
+* **webhooks:** type the export and certificate.deleted events ([6af2483](https://github.com/flashpi1/flashpi-ruby/commit/6af24838c4df91c0dc879c5bf60cd160c9f942ad))
+
 ## [0.2.3](https://github.com/flashpi1/flashpi-ruby/compare/v0.2.2...v0.2.3) (2026-12-01)
 
 
