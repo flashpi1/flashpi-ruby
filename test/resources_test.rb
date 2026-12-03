@@ -105,6 +105,26 @@ class ResourcesTest < Minitest::Test
     assert_equal 1, test_key.sent.size
   end
 
+  # Issuing is refused before numbering when the issuer has no certificate that can sign.
+  def test_does_not_retry_an_issue_without_a_certificate_that_can_sign
+    %w[certificate_required certificate_expired certificate_not_yet_valid certificate_blocked
+       certificate_revoked].each do |code|
+      api = fake_api(problem(409, code))
+      error = assert_raises(Flashpi::ConflictError) { api.client.invoices.create({ issuerId: ID }) }
+      assert_equal [409, code], [error.status, error.code]
+      assert_equal 1, api.sent.size
+    end
+  end
+
+  # An income tax code with one percentage in the Catálogo ATS takes it when the request leaves rate out.
+  def test_an_income_tax_withholding_may_leave_its_rate_out
+    line = { tax: "income_tax", code: "312", taxableBase: "1000.00" }
+    assert typed?(line, "::Flashpi::Types::withholding")
+    api = fake_api(json_response(document_body))
+    api.client.withholdings.create({ issuerId: ID, supportingDocuments: [{ withholdings: [line] }] })
+    assert_equal({ issuerId: ID, supportingDocuments: [{ withholdings: [line] }] }, sent_json(api.sent.first))
+  end
+
   # A 503 `service_unavailable`: the certificate is deleted, but its erasure must finish. Deleting it
   # again finishes it, and the SDK's retry does.
   def test_deletes_a_certificate_again_after_a_503

@@ -59,6 +59,23 @@ class ErrorsTest < Minitest::Test
     end
   end
 
+  def test_knows_the_codes_of_the_sri_rules_checked_at_issue
+    certificates = %w[certificate_required certificate_expired certificate_not_yet_valid certificate_blocked
+                      certificate_revoked]
+    assert typed?(certificates, "::Array[::Flashpi::Types::error_code]")
+    certificates.each do |code|
+      failure = error(409, JSON.generate({ code:, title: "Problem", status: 409 }))
+      assert_instance_of Flashpi::ConflictError, failure
+      assert_equal code, failure.code
+    end
+    fields = %w[final_consumer_limit_exceeded date_mismatch modified_document_not_authorized final_consumer_invoice
+                credit_exceeds_invoice]
+    assert typed?(fields, "::Array[::Flashpi::Types::field_error_code]")
+    body = JSON.generate({ code: "validation_failed",
+                           errors: fields.map { |code| { field: "modifiedDocument.number", code:, message: "m" } } })
+    assert_equal(fields, error(422, body).errors.map { |field| field[:code] })
+  end
+
   def test_falls_back_to_the_title_and_the_header_request_id
     failure = error(409, JSON.generate({ code: "conflict", title: "Conflict", errors: "nope" }),
                     { "x-request-id" => "req_header" })

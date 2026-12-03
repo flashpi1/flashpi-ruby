@@ -120,8 +120,9 @@ module Flashpi
       # Deletes a certificate: its .p12 and password are erased at once and it never signs again.
       # It keeps its public data (subject, serial number, fingerprint, validity) with status
       # `deleted` and `deletedAt`, so the documents it signed stay explainable. Until another
-      # certificate is accepted, the issuer's new documents end `failed` (`certificate_required`):
-      # to replace a signature, upload the new one first.
+      # certificate is accepted, issuing is refused with 409 `certificate_required`, and documents
+      # created before that and not signed yet end `failed` with it: to replace a signature, upload
+      # the new one first.
       #
       # Refused with 409 `certificate_in_use` while documents are being signed with it or while it
       # is still `processing` (try again in a few minutes), and with 403 `live_key_required` when a
