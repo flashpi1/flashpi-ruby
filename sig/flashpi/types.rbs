@@ -1020,8 +1020,9 @@ module Flashpi
 
       # For `vat`, the rate: `0`, `5`, `8` (differentiated, tourism), `12`, `13`, `14`, `15`,
       # `exempt` or `not_subject`; it must be in force on the issue date (for credit and debit
-      # notes, on the modified document issue date). For `ice`, the ad valorem percentage with up to
-      # 2 decimals (for example `75`).
+      # notes, on the modified document issue date): `12` until 2024-03-31, `14` from 2016-06-01 to
+      # 2017-05-31, `5` and `15` from 2024-04-01, and `13` never. For `ice`, the ad valorem
+      # percentage with up to 2 decimals (for example `75`).
       rate: String,
 
       # For `ice` only (required): the 4-digit ICE code of TABLA 18.
@@ -1198,6 +1199,11 @@ module Flashpi
       | "sequentials_exhausted"
       | "document_schema_invalid"
       | "document_too_large"
+      | "certificate_required"
+      | "certificate_expired"
+      | "certificate_not_yet_valid"
+      | "certificate_blocked"
+      | "certificate_revoked"
       | "document_not_authorized"
       | "ride_not_available"
       | "email_recipient_missing"
@@ -1516,6 +1522,7 @@ module Flashpi
       | "invalid_identification"
       | "invalid_check_digit"
       | "final_consumer_not_allowed"
+      | "final_consumer_limit_exceeded"
       | "not_in_force"
       | "too_many_additional_fields"
       | "reserved_name"
@@ -1524,6 +1531,10 @@ module Flashpi
       | "future_date"
       | "date_too_early"
       | "date_too_late"
+      | "date_mismatch"
+      | "modified_document_not_authorized"
+      | "final_consumer_invoice"
+      | "credit_exceeds_invoice"
       | "discount_exceeds_amount"
       | "duplicate"
       | "vat_required"
@@ -2688,14 +2699,18 @@ module Flashpi
       tax: withholding_tax,
 
       # Withholding code: TABLA 20 for `vat` (for example `1` = 30%, `2` = 70%, `3` = 100%) and
-      # `isd`, the Catálogo ATS for `income_tax` (for example `312`).
+      # `isd`, the SRI Catálogo ATS for `income_tax` (for example `312`; written without spaces,
+      # `323M` for the catalog's `323 M`). It must be in force on the issue date.
       code: String,
 
       # Taxable base of the withholding.
       taxableBase: String,
 
-      # Percentage. Required for `income_tax`; for `vat` and `isd` Flashpi takes it from the code,
-      # and a different value is refused.
+      # Percentage. For `vat` and `isd` Flashpi takes it from the code, and a different value is
+      # refused. For `income_tax` the Catálogo ATS table in force on the issue date decides: a code
+      # with one percentage takes it when this is left out and refuses another, a code with several
+      # percentages or a range needs one of them, and a code the catalog leaves open (for example
+      # `346`) takes the percentage sent.
       ?rate: String,
 
       # Dividend details.
