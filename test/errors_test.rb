@@ -42,9 +42,21 @@ class ErrorsTest < Minitest::Test
                   "::Array[::Flashpi::Types::field_error_code]")
     assert typed?(%w[certificate_ruc_mismatch sri_authorization_mismatch],
                   "::Array[::Flashpi::Types::document_failure_code]")
+    assert typed?(%w[certificate_in_use export_in_progress export_not_ready export_expired],
+                  "::Array[::Flashpi::Types::error_code]")
     refute typed?("no_such_code", "::Flashpi::Types::error_code")
     # An unknown code still reads: the SDK's own code types accept any String.
     assert typed?("no_such_code", "::Flashpi::Types::api_error_code")
+  end
+
+  def test_raises_the_codes_of_certificates_and_exports_by_status
+    { [409, "certificate_in_use"] => Flashpi::ConflictError, [409, "export_in_progress"] => Flashpi::ConflictError,
+      [409, "export_not_ready"] => Flashpi::ConflictError, [410, "export_expired"] => Flashpi::APIError }
+      .each do |(status, code), error_class|
+      failure = error(status, JSON.generate({ code:, title: "Problem", status: }))
+      assert_instance_of error_class, failure
+      assert_equal [status, code], [failure.status, failure.code]
+    end
   end
 
   def test_falls_back_to_the_title_and_the_header_request_id
