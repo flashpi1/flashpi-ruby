@@ -159,7 +159,7 @@ end
 | `Flashpi::APIError`                 | 402    | `insufficient_credits`                                                    |
 | `Flashpi::PermissionDeniedError`    | 403    | `key_read_only`, `key_scope_mismatch`, `ip_not_allowed`, `credits_frozen` |
 | `Flashpi::NotFoundError`            | 404    | `not_found`                                                               |
-| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `ride_not_available`, `certificate_in_use`     |
+| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `certificate_required`, `certificate_in_use`   |
 | `Flashpi::APIError`                 | 410    | `export_expired`                                                          |
 | `Flashpi::UnprocessableEntityError` | 422    | `validation_failed`, `total_mismatch`                                     |
 | `Flashpi::RateLimitError`           | 429    | `demo_issuer_quota_exceeded`, `account_email_limit_reached`               |
@@ -169,6 +169,17 @@ end
 Todas derivan de `Flashpi::Error`. Algunos errores traen datos extra en `error.problem`, por
 ejemplo `documentId`, `limit`, `resetsAt` o `rideStatus`. Para recibir los mensajes en español:
 `Flashpi::Client.new(language: "es")`.
+
+Al emitir, un 409 `certificate_required`, `certificate_expired`, `certificate_not_yet_valid`,
+`certificate_blocked` o `certificate_revoked` significa que el emisor no tiene un certificado que
+pueda firmar en el modo de la clave (ninguno aceptado, o el motivo del más reciente): no se crea
+nada ni se usa un secuencial, así que vuelve a emitir cuando haya uno. No se reintenta.
+
+Un 422 `validation_failed` también lista en `errors` las reglas del SRI que la API revisa al
+emitir, por ejemplo `final_consumer_limit_exceeded` (una factura a consumidor final de más de
+USD 50,00, IVA incluido) y, en una nota de crédito sobre una factura que emitiste con Flashpi,
+`modified_document_not_authorized`, `date_mismatch`, `final_consumer_invoice` y
+`credit_exceeds_invoice`. El mensaje dice el límite, la fecha, el estado o el saldo disponible.
 
 ## Reintentos e idempotencia
 
@@ -338,13 +349,13 @@ certificate = flashpi.issuers.certificates.delete(issuer_id, certificate_id)
 puts certificate[:status] # "deleted", desde certificate[:deletedAt]
 ```
 
-Su .p12 y su contraseña se borran de inmediato y nunca vuelve a firmar. Sus datos públicos
-(sujeto, número de serie, huella, vigencia) se conservan, así los documentos que firmó siguen
-explicables. Hasta que se acepte otro certificado, los documentos nuevos del emisor fallan con
-`certificate_required`: para reemplazar una firma, sube primero la nueva. Mientras se firman
-documentos con él, o mientras sigue en `processing`, lanza un `Flashpi::ConflictError` con `code`
-`certificate_in_use`: inténtalo de nuevo en unos minutos. Eliminar un certificado ya eliminado no
-cambia nada.
+Su .p12 y su contraseña se borran de inmediato y nunca vuelve a firmar. Sus datos públicos (sujeto,
+número de serie, huella, vigencia) se conservan, así los documentos que firmó siguen explicables.
+Hasta que se acepte otro certificado, emitir lanza un `Flashpi::ConflictError` con `code`
+`certificate_required` sin crear el documento, y los creados antes que aún no se firmaron fallan con
+ese código: para reemplazar una firma, sube primero la nueva. Mientras se firman documentos con él,
+o mientras sigue en `processing`, lanza un `Flashpi::ConflictError` con `code` `certificate_in_use`:
+inténtalo de nuevo en unos minutos. Eliminar un certificado ya eliminado no cambia nada.
 
 ## Exportaciones
 
