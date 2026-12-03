@@ -68,7 +68,9 @@ module Flashpi
     type account_event_type = "account.email_paused" | "account.email_resumed"
 
     # An issuer's .p12 signing certificate. Flashpi checks the upload asynchronously (`processing`,
-    # then `accepted` or `rejected`); the file and its password are never returned.
+    # then `accepted` or `rejected`); the file and its password are never returned. A deleted
+    # certificate (`deleted`) keeps its public data, so the documents it signed stay explainable,
+    # and never signs again.
     type certificate = {
       # Format: uuid.
       id: String,
@@ -83,6 +85,9 @@ module Flashpi
       # Whether it serves every mode (test and live): a certificate uploaded through the issuer
       # onboarding (POST /v1/issuer-onboardings). False for one uploaded for one mode.
       allModes: bool,
+
+      # `deleted`: deleted by the customer. Its .p12 and password are gone; the certificate never
+      # signs again and its revocation is not checked anymore.
       status: certificate_status,
 
       # Whether it signs documents now: accepted, within its validity and not blocked.
@@ -112,6 +117,9 @@ module Flashpi
       # Warnings about an accepted certificate (empty when there are none). A test certificate that
       # is not for the issuer's RUC is accepted with `ruc_mismatch`.
       warnings: Array[certificate_warning],
+
+      # When it was deleted (status `deleted`); null otherwise. Format: date-time.
+      deletedAt: String?,
 
       # Format: date-time.
       createdAt: String,
@@ -147,6 +155,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
 
     # A page of certificates, newest first.
     type certificate_list = {
@@ -183,7 +192,9 @@ module Flashpi
 
     type certificate_revocation_status = "good" | "pending" | "blocked" | "revoked"
 
-    type certificate_status = "processing" | "accepted" | "rejected"
+    # `deleted`: deleted by the customer. Its .p12 and password are gone; the certificate never
+    # signs again and its revocation is not checked anymore.
+    type certificate_status = "processing" | "accepted" | "rejected" | "deleted"
 
     # Something to fix about an accepted certificate that does not stop it signing.
     type certificate_warning = {
@@ -345,6 +356,21 @@ module Flashpi
 
       # Address of the establishment (dirección del establecimiento).
       address: String
+    }
+
+    # Exports one issuer's documents of the API key's mode issued between two dates: a ZIP with the
+    # authorized XML and the RIDE (PDF) of each authorized document and an index CSV. Issue dates
+    # are calendar dates in Ecuador (UTC-5), both inclusive: at most one year (`2025-01-01` to
+    # `2025-12-31`), `issueDateFrom` on or before `issueDateTo`, and none after today.
+    type create_export = {
+      # The issuer whose documents are exported. Format: uuid.
+      issuerId: String,
+
+      # First issue date (inclusive). Format: date.
+      issueDateFrom: String,
+
+      # Last issue date (inclusive). Format: date.
+      issueDateTo: String
     }
 
     # An invoice (factura). Send quantities, prices and tax rates; Flashpi computes the line
@@ -546,6 +572,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -555,6 +582,8 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
       | "*"
 
     # `full` (default): the event with a snapshot of its resource in `data`. `thin`: the event
@@ -1159,6 +1188,7 @@ module Flashpi
       | "establishment_already_exists"
       | "emission_point_already_exists"
       | "resource_in_use"
+      | "certificate_in_use"
       | "issuer_onboarding_not_ready"
       | "issuer_onboarding_expired"
       | "issuer_onboarding_completed"
@@ -1177,6 +1207,9 @@ module Flashpi
       | "email_sending_paused"
       | "test_recipient_not_allowed"
       | "platform_email_limit_reached"
+      | "export_in_progress"
+      | "export_not_ready"
+      | "export_expired"
       | "webhook_endpoint_disabled"
       | "webhook_endpoint_already_verified"
       | "webhook_endpoint_not_verified"
@@ -1227,7 +1260,7 @@ module Flashpi
 
     # Something that happened to a resource. The webhook body is this same object (without `data`
     # for thin endpoints), and `id` is its webhook-id header.
-    type event = document_event | certificate_event | account_event
+    type event = document_event | certificate_event | account_event | export_event
 
     # A page of events, newest first.
     type event_list = {
@@ -1266,6 +1299,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -1275,6 +1309,8 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
 
     # The query of `eventsList` (GET /v1/events).
     type events_list_query = {
@@ -1314,6 +1350,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -1323,6 +1360,132 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
+
+    # A bulk export of one issuer's documents of one mode, by issue date. Flashpi builds it in the
+    # background (`queued`, then `processing`); once `completed`, GET /v1/exports/{id}/download
+    # gives a short-lived link to its ZIP for 7 days, after which it is `expired`. The
+    # `export.completed` and `export.failed` events report the outcome.
+    type export = {
+      # Format: uuid.
+      id: String,
+
+      # Format: uuid.
+      issuerId: String,
+
+      # Mode of the documents.
+      environment: export_environment,
+
+      # `queued` (waiting to be built), `processing` (being built; see `processedCount`),
+      # `completed` (the ZIP is ready until `expiresAt`), `failed` (see `failureCode`; create
+      # another export) or `expired` (the ZIP was deleted 7 days after it was built).
+      status: export_status,
+
+      # Format: date.
+      issueDateFrom: String,
+
+      # Format: date.
+      issueDateTo: String,
+
+      # Documents of the issuer, mode and dates in any status (the rows of index.csv); null until
+      # the build starts.
+      documentCount: Integer?,
+
+      # Documents the build went through so far (progress while `processing`).
+      processedCount: Integer,
+
+      # Authorized XML files in the ZIP; null until completed.
+      xmlCount: Integer?,
+
+      # RIDE PDFs in the ZIP; null until completed. A document whose RIDE is missing has its XML
+      # only, and index.csv says why.
+      pdfCount: Integer?,
+
+      # Size of the ZIP in bytes; null until completed. Format: int64.
+      sizeBytes: Integer?,
+
+      # Why it `failed`: `build_failed` (the ZIP could not be built after 3 attempts); null
+      # otherwise.
+      failureCode: String?,
+
+      # Format: date-time.
+      createdAt: String,
+
+      # When the current (or last) build started. Format: date-time.
+      startedAt: String?,
+
+      # Format: date-time.
+      completedAt: String?,
+
+      # Until when the ZIP can be downloaded (7 days); null until completed. Format: date-time.
+      expiresAt: String?
+    }
+
+    # A link to download the ZIP of a completed export, straight from storage. It works for 5
+    # minutes (a download that started finishes); ask for a new one whenever you need it. Send no
+    # Authorization header with it.
+    type export_download = {
+      # Format: uri.
+      url: String,
+
+      # When the link stops working. Format: date-time.
+      expiresAt: String,
+
+      # The name the ZIP downloads as.
+      filename: String
+    }
+
+    # Mode of the documents.
+    type export_environment = "test" | "live"
+
+    # An event about a bulk export of an issuer's documents: `data` is the Export as the API
+    # returned it when the event happened (texts in English).
+    type export_event = {
+      # Format: uuid.
+      id: String,
+      type: export_event_type,
+
+      # Mode of the resource.
+      environment: export_event_environment,
+
+      # Format: date-time.
+      createdAt: String,
+      data: export
+    }
+
+    # Mode of the resource.
+    type export_event_environment = "test" | "live"
+
+    type export_event_type = "export.completed" | "export.failed"
+
+    # A page of exports, newest first.
+    type export_list = {
+      data: Array[export],
+      pagination: pagination
+    }
+
+    # `queued` (waiting to be built), `processing` (being built; see `processedCount`), `completed`
+    # (the ZIP is ready until `expiresAt`), `failed` (see `failureCode`; create another export) or
+    # `expired` (the ZIP was deleted 7 days after it was built).
+    type export_status = "queued" | "processing" | "completed" | "failed" | "expired"
+
+    # The query of `exportsList` (GET /v1/exports).
+    type exports_list_query = {
+      # Maximum number of items to return. Default: `20`.
+      ?limit: Integer,
+
+      # The `pagination.nextCursor` of the previous page. Omit it for the first page.
+      ?cursor: String,
+
+      # Only exports of this issuer. Format: uuid.
+      ?issuerId: String,
+
+      # Only exports in this status.
+      ?status: exports_list_query_status
+    }
+
+    type exports_list_query_status = "queued" | "processing" | "completed" | "failed" | "expired"
 
     type field_error = {
       # Path of the invalid field.
@@ -1529,6 +1692,9 @@ module Flashpi
       ruc: String?,
       legalName: String?,
       tradeName: String?,
+
+      # The SRI's head office address, else the address the certificate states (with its city), when
+      # the SRI gives none.
       headOfficeAddress: String?,
       taxProfile: issuer_onboarding_prefill_tax_profile
     }
@@ -1989,6 +2155,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -1998,6 +2165,8 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
       | "*"
 
     # `full` (default): the event with a snapshot of its resource in `data`. `thin`: the event
@@ -2217,6 +2386,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2226,6 +2396,8 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
 
     type webhook_delivery_detail_payload_mode = "full" | "thin"
 
@@ -2249,6 +2421,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2258,6 +2431,8 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
 
     # A page of deliveries, newest first.
     type webhook_delivery_list = {
@@ -2330,6 +2505,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2339,6 +2515,8 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
       | "*"
 
     # Mode of the events it receives.
@@ -2452,6 +2630,7 @@ module Flashpi
       | "certificate.blocked"
       | "certificate.revoked"
       | "certificate.reactivated"
+      | "certificate.deleted"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2461,6 +2640,8 @@ module Flashpi
       | "document.email.failed"
       | "account.email_paused"
       | "account.email_resumed"
+      | "export.completed"
+      | "export.failed"
 
     type webhook_endpoints_deliveries_list_query_status = "pending" | "succeeded" | "failed"
 
