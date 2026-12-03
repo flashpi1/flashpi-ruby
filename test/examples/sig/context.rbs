@@ -8,6 +8,9 @@ class Object
   def body: () -> Flashpi::Types::create_invoice
   def order: () -> _Order
   def document_id: () -> String
+  def issuer_id: () -> String
+  def certificate_id: () -> String
+  def export_id: () -> String
   def save_for_retry: (Flashpi::Types::create_invoice body, String key) -> void
   def handle_event: (Flashpi::Types::webhook_event event) -> void
 end

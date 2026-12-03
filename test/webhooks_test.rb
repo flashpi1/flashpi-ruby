@@ -223,6 +223,42 @@ class WebhooksTest < Minitest::Test
     refute event.key?(:data)
   end
 
+  # The events of exports carry the export; `certificate.deleted` carries the deleted certificate.
+  def test_unwrap_returns_the_events_of_exports_and_deleted_certificates
+    export = { id: "019ad8c4-5b20-7e1f-a3c4-2d6e8f0a1b2c", issuerId: FLASHPI.id, environment: "live",
+               status: "completed", issueDateFrom: "2026-11-01", issueDateTo: "2026-11-30", documentCount: 2,
+               processedCount: 2, xmlCount: 2, pdfCount: 1, sizeBytes: 48_213, failureCode: nil,
+               createdAt: "2026-12-02T15:04:11.218Z", startedAt: "2026-12-02T15:04:12.000Z",
+               completedAt: "2026-12-02T15:04:20.000Z", expiresAt: "2026-12-09T15:04:20.000Z" }
+    failed = export.merge(status: "failed", xmlCount: nil, pdfCount: nil, sizeBytes: nil, failureCode: "build_failed",
+                          completedAt: nil, expiresAt: nil)
+    certificate = { id: "01a0fd6e-f718-7c9c-b50c-fafb236eb1a6", issuerId: FLASHPI.id, environment: "test",
+                    allModes: false, status: "deleted", usable: false, subject: "CN=PRUEBA", issuedBy: "CN=AC",
+                    serialNumber: "4f2a9c01", validFrom: "2026-01-15T00:00:00.000Z",
+                    validUntil: "2028-01-15T00:00:00.000Z", sha256Fingerprint: "ab" * 32, ruc: "1700000001001",
+                    revocation: nil, rejection: nil, warnings: [], deletedAt: "2026-12-02T15:00:00.000Z",
+                    createdAt: "2026-11-24T10:00:00.000Z", updatedAt: "2026-12-02T15:00:00.000Z" }
+    events = [["export.completed", "live", export, "::Flashpi::Types::export_event"],
+              ["export.failed", "live", failed, "::Flashpi::Types::export_event"],
+              ["certificate.deleted", "test", certificate, "::Flashpi::Types::certificate_event"]]
+    events.each do |type, environment, data, shape|
+      body = JSON.generate({ id: FLASHPI.id, type:, environment:, createdAt: "2026-12-02T15:04:20.000Z", data: })
+      headers = headers_of(FLASHPI, sign(FLASHPI.secret, FLASHPI, body))
+      event = Flashpi::Webhooks.unwrap(body, headers, FLASHPI.secret, now: at(FLASHPI))
+      assert_equal type, event[:type]
+      assert_equal data, event[:data]
+      assert typed?(event, shape), "#{type} is a #{shape}"
+      assert typed?(event, "::Flashpi::Types::event"), "#{type} is an event"
+      assert typed?(event, "::Flashpi::Types::webhook_event"), "#{type} is a webhook_event"
+    end
+    types = %w[certificate.deleted export.completed export.failed]
+    %w[event_type create_webhook_endpoint_enabled_events_item update_webhook_endpoint_enabled_events_item
+       webhook_endpoint_enabled_events_item events_list_query_type webhook_delivery_event_type].each do |name|
+      assert typed?(types, "::Array[::Flashpi::Types::#{name}]"), "#{name} lists the new types"
+    end
+    refute typed?("export.started", "::Flashpi::Types::event_type")
+  end
+
   def test_unwrap_raises_before_parsing_when_the_signature_is_wrong
     assert_equal(:no_matching_signature, reason do
       Flashpi::Webhooks.unwrap("not json", headers_of(FLASHPI), FLASHPI.secret, now: at(FLASHPI))

@@ -5,8 +5,9 @@ Ecuador's SRI.
 
 [Español](https://github.com/flashpi1/flashpi-ruby/blob/main/README.md)
 
-- The 45 operations of the API: the six document types, documents (XML, RIDE PDF, email),
-  issuers with establishments, emission points and .p12 certificates, webhooks and events.
+- The 50 operations of the API: the six document types, documents (XML, RIDE PDF, email),
+  exports of documents, issuers with establishments, emission points and .p12 certificates,
+  webhooks and events.
 - One client (`Flashpi::Client`) you can share between threads, which reuses its connections.
 - RBS signatures generated from the API's OpenAPI document, so Steep and the editors that read
   RBS know every field.
@@ -158,7 +159,8 @@ end
 | `Flashpi::APIError`                 | 402    | `insufficient_credits`                                                    |
 | `Flashpi::PermissionDeniedError`    | 403    | `key_read_only`, `key_scope_mismatch`, `ip_not_allowed`, `credits_frozen` |
 | `Flashpi::NotFoundError`            | 404    | `not_found`                                                               |
-| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `ride_not_available`                           |
+| `Flashpi::ConflictError`            | 409    | `sequential_already_used`, `ride_not_available`, `certificate_in_use`     |
+| `Flashpi::APIError`                 | 410    | `export_expired`                                                          |
 | `Flashpi::UnprocessableEntityError` | 422    | `validation_failed`, `total_mismatch`                                     |
 | `Flashpi::RateLimitError`           | 429    | `demo_issuer_quota_exceeded`, `account_email_limit_reached`               |
 | `Flashpi::InternalServerError`      | 5xx    | `internal_error`                                                          |
@@ -324,6 +326,61 @@ To **renew an issuer's signature** for test and live mode at once, run the same 
 new .p12: Flashpi recognizes the RUC (`existingIssuer`) and `complete` with no data adds the
 certificate. `flashpi.issuers.certificates.upload(issuer_id, { file: ..., password: ... })`,
 instead, uploads a certificate for the mode of the key you use only (test or live).
+
+To **delete a certificate** (a signature you replaced, or one uploaded by mistake):
+
+```ruby
+certificate = flashpi.issuers.certificates.delete(issuer_id, certificate_id)
+puts certificate[:status] # "deleted", since certificate[:deletedAt]
+```
+
+Its .p12 and password are erased at once and it never signs again. Its public data (subject,
+serial number, fingerprint, validity) stays, so the documents it signed stay explainable. Until
+another certificate is accepted, the issuer's new documents fail with `certificate_required`: to
+replace a signature, upload the new one first. While documents are being signed with it, or while
+it is still `processing`, it raises a `Flashpi::ConflictError` with `code` `certificate_in_use`:
+try again in a few minutes. Deleting a deleted certificate changes nothing.
+
+## Exports
+
+An export puts one issuer's documents of a range of issue dates into a ZIP: the authorized XML
+and the RIDE (PDF) of each authorized document, and `index.csv`, a list of every document of
+those dates in any status. The dates are calendar dates in Ecuador, both included, at most one
+year apart and none after today. Test keys export test documents and live keys live ones.
+Exports are free. Creating one needs a key with read and write access; any key reads them.
+
+```ruby
+export = flashpi.exports.create({ issuerId: issuer_id, issueDateFrom: "2026-11-01", issueDateTo: "2026-11-30" })
+puts export[:status] # "queued"
+```
+
+Flashpi builds the ZIP in the background. To know when it is ready, subscribe a webhook endpoint
+to `export.completed` and `export.failed` (see Webhooks; their `event[:data]` is the export), or
+read it with `flashpi.exports.get(export[:id])` until its `status` is `completed` or `failed`.
+`flashpi.exports.list({ issuerId: issuer_id })` lists the exports, newest first. An issuer has
+one export of each mode queued or being built at a time: another one raises a
+`Flashpi::ConflictError` with `code` `export_in_progress`.
+
+Once the export is `completed`, ask for its download link and download the ZIP from `url` with a
+plain HTTP request, **without** the `Authorization` header: the link carries its own signature,
+and your API key must never go to the storage.
+
+```ruby
+require "net/http"
+
+link = flashpi.exports.download_link(export_id) # { url:, expiresAt:, filename: }
+Net::HTTP.get_response(URI(link[:url])) do |response|
+  raise "The download failed with #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+
+  File.open(link[:filename], "wb") { |file| response.read_body { |chunk| file.write(chunk) } }
+end
+```
+
+The link works for 5 minutes (a download that started finishes): ask for a new one whenever you
+need it, until the ZIP is deleted 7 days after it was built. Before the export is `completed`,
+or after it `failed`, `download_link` raises a `Flashpi::ConflictError` with `code`
+`export_not_ready`; once the ZIP is deleted, a `Flashpi::APIError` with status 410 and `code`
+`export_expired`.
 
 ## Options
 

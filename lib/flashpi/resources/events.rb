@@ -2,7 +2,7 @@
 
 module Flashpi
   module Resources
-    # Events: what happened to documents, certificates and email sending, newest first.
+    # Events: what happened to documents, certificates, email sending and exports, newest first.
     class Events < Internal::Resource
       response_methods :list, :get
 

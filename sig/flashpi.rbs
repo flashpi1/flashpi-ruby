@@ -117,6 +117,7 @@ module Flashpi
     attr_reader waybills: Resources::Waybills
     attr_reader withholdings: Resources::Withholdings
     attr_reader documents: Resources::Documents
+    attr_reader exports: Resources::Exports
     attr_reader issuers: Resources::Issuers
     attr_reader issuer_onboardings: Resources::IssuerOnboardings
     attr_reader webhook_endpoints: Resources::WebhookEndpoints

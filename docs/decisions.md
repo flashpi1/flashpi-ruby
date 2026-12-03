@@ -9,6 +9,32 @@ an entry says otherwise. Entries marked as the owner's were taken with the Flash
 the others were chosen while porting, after the Python SDK where the owner had not decided, and
 are listed so they can be confirmed or changed before 1.0.
 
+## 2026-12-03: exports and the deletion of certificates
+
+### The owner's decisions
+
+- **Exports.** `client.exports` with `create`, `list`, `get` and `download_link`. `download_link`
+  returns the link only (`url`, `expiresAt`, `filename`), exactly as the API: the SDK has no
+  method that downloads the ZIP. The READMEs show how to download it from `url` with a plain HTTP
+  request without the Authorization header (the storage refuses a second kind of authentication,
+  and the API key must never go there), and that the link lasts 5 minutes, so a new one is asked
+  for whenever needed.
+- **No waiting helper.** The SDK has no method that waits for an export to complete: the READMEs
+  point to the `export.completed` and `export.failed` webhooks, or to `get`.
+- **Deleting a certificate** returns the deleted certificate (status `deleted`), as the API does.
+
+### Chosen while porting (to confirm)
+
+- **Names.** `get`, the SDK's verb for reading one resource, and `download_link` for the
+  operation `exportsDownload` (the general rule would have named it `download`, which would read
+  as if it fetched the ZIP). `Types::export_list_params` names the filters of `exports.list`.
+- **A DELETE answered 404 on a retry** counts as done only for the DELETEs that answer no content
+  (issuers, establishments, emission points, webhook endpoints). A certificate's DELETE answers
+  the certificate, and deleting a deleted one answers it again, so its 404 on a retry is raised
+  as a `Flashpi::NotFoundError`: returning nil would break its signature.
+- **The 410 of `export_expired`** is a `Flashpi::APIError`, like every status without its own
+  subclass (as the 402 of `insufficient_credits`); no `GoneError` was added.
+
 ## 2026-11-13: the Ruby SDK
 
 ### The owner's decisions
@@ -147,8 +173,8 @@ are listed so they can be confirmed or changed before 1.0.
   always end at `:no_matching_signature`). Its RBS type, `Flashpi::Types::webhook_event`, is one
   record with the members every event has (`data` untyped): Steep cannot narrow a union of
   records on `type`, and checking the union made a 20-line Rails controller take over a minute.
-  The exact shapes are `document_event`, `certificate_event`, `account_event`,
-  `webhook_endpoint_verification_event` and `thin_event`.
+  The exact shapes are `document_event`, `certificate_event`, `account_event`, `export_event`
+  (since 2026-12-03), `webhook_endpoint_verification_event` and `thin_event`.
 - **Certificate uploads.** `{ file:, password:, filename: }` with Symbol or String keys. The file
   is a String of bytes or anything with `read`, read once in pieces up to one byte past 1 MiB (a
   bigger file is refused without being read whole) and not closed. A text-mode file is not

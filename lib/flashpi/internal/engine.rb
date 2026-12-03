@@ -86,8 +86,12 @@ module Flashpi
           if attempt.positive? && failure.is_a?(APIError)
             document_id = recoverable_document(spec, failure)
             return recover_document(call, document_id) if document_id
-            # A DELETE retried after a lost answer finds the resource already gone.
-            return deleted(failure) if spec.http_method == :delete && failure.status == 404
+            # A DELETE retried after a lost answer finds the resource already gone. Only one that
+            # answers no content: a certificate's DELETE answers the deleted certificate again on
+            # a retry, so its 404 means the certificate does not exist.
+            if spec.http_method == :delete && spec.response_type == :none && failure.status == 404
+              return deleted(failure)
+            end
 
             # This call's earlier attempt is still running on the API (a sync issue whose answer
             # was lost): wait for it with the same key while the call has time left. These checks

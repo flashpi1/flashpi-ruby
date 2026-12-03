@@ -32,6 +32,7 @@ class OperationsTest < Minitest::Test
     "certificatesUpload" => "issuers.certificates.upload",
     "certificatesList" => "issuers.certificates.list",
     "certificatesGet" => "issuers.certificates.get",
+    "certificatesDelete" => "issuers.certificates.delete",
     "issuerOnboardingsCreate" => "issuer_onboardings.create",
     "issuerOnboardingsGet" => "issuer_onboardings.get",
     "issuerOnboardingsComplete" => "issuer_onboardings.complete",
@@ -58,7 +59,11 @@ class OperationsTest < Minitest::Test
     "webhookEndpointsDeliveriesGet" => "webhook_endpoints.deliveries.get",
     "webhookEndpointsDeliveriesReplay" => "webhook_endpoints.deliveries.replay",
     "eventsList" => "events.list",
-    "eventsGet" => "events.get"
+    "eventsGet" => "events.get",
+    "exportsCreate" => "exports.create",
+    "exportsList" => "exports.list",
+    "exportsGet" => "exports.get",
+    "exportsDownload" => "exports.download_link"
   }.freeze
 
   # Operations whose body the contract requires but whose method may leave out: `{}` is a valid
@@ -108,7 +113,7 @@ class OperationsTest < Minitest::Test
   end
 
   def test_maps_every_operation_of_the_contract_and_nothing_else
-    assert_equal 45, OPERATION_LIST.size
+    assert_equal 50, OPERATION_LIST.size
     assert_equal OPERATION_LIST.map(&:id).sort, OPERATIONS.keys.sort
   end
 

@@ -36,6 +36,9 @@ module Flashpi
     attr_reader :withholdings
     # @return [Resources::Documents] every issued document: search, XML, RIDE (PDF) and email
     attr_reader :documents
+    # @return [Resources::Exports] bulk exports of an issuer's documents (a ZIP with their XML and
+    #   RIDE)
+    attr_reader :exports
     # @return [Resources::Issuers] issuers (RUCs) with their establishments, emission points and
     #   certificates
     attr_reader :issuers
@@ -43,7 +46,7 @@ module Flashpi
     attr_reader :issuer_onboardings
     # @return [Resources::WebhookEndpoints] the URLs Flashpi sends events to
     attr_reader :webhook_endpoints
-    # @return [Resources::Events] events of documents, certificates and email sending
+    # @return [Resources::Events] events of documents, certificates, email sending and exports
     attr_reader :events
     # @return [Resources::Status] the API's status
     attr_reader :status
@@ -76,6 +79,7 @@ module Flashpi
       @waybills = Resources::Waybills.new(@engine)
       @withholdings = Resources::Withholdings.new(@engine)
       @documents = Resources::Documents.new(@engine)
+      @exports = Resources::Exports.new(@engine)
       @issuers = Resources::Issuers.new(@engine)
       @issuer_onboardings = Resources::IssuerOnboardings.new(@engine)
       @webhook_endpoints = Resources::WebhookEndpoints.new(@engine)
