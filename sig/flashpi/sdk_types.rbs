@@ -22,16 +22,16 @@ module Flashpi
     type thin_event = event_thin
 
     # Every event type the API sends today. New types may appear: keep a default branch.
-    type event_type = document_event_type | certificate_event_type | account_event_type
+    type event_type = document_event_type | certificate_event_type | account_event_type | export_event_type
 
     # What a webhook endpoint receives, as `Flashpi::Webhooks.unwrap` returns it: an event, whose
-    # `data` is the document, the certificate or the account's email sending; the activation
-    # handshake (`webhook_endpoint.verification`), which must be answered with
+    # `data` is the document, the certificate, the account's email sending or the export; the
+    # activation handshake (`webhook_endpoint.verification`), which must be answered with
     # `{ challenge: event[:data][:challenge] }`; or, in thin mode, an event without `data`. Branch
     # on `event[:type]`. It is one record with the members every event has, since Steep cannot
     # narrow a union of records on `type`; the exact shapes are `document_event`,
-    # `certificate_event`, `account_event`, `webhook_endpoint_verification_event` and
-    # `thin_event`.
+    # `certificate_event`, `account_event`, `export_event`, `webhook_endpoint_verification_event`
+    # and `thin_event`.
     type webhook_event = {
       id: String,
       type: event_type | "webhook_endpoint.verification",

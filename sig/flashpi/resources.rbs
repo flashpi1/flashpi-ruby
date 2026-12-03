@@ -700,7 +700,7 @@ module Flashpi
       ) -> APIResponse[Types::webhook_endpoint]
     end
 
-    # Events: what happened to documents, certificates and email sending, newest first.
+    # Events: what happened to documents, certificates, email sending and exports, newest first.
     class Events < Internal::Resource
       def with_response: () -> Events::WithResponse
 

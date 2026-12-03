@@ -46,7 +46,7 @@ module Flashpi
     attr_reader :issuer_onboardings
     # @return [Resources::WebhookEndpoints] the URLs Flashpi sends events to
     attr_reader :webhook_endpoints
-    # @return [Resources::Events] events of documents, certificates and email sending
+    # @return [Resources::Events] events of documents, certificates, email sending and exports
     attr_reader :events
     # @return [Resources::Status] the API's status
     attr_reader :status
