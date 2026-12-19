@@ -11,13 +11,13 @@ source "https://rubygems.org"
 group :development do
   gem "minitest", "~> 6.1"
   gem "rake", "~> 13.4"
-  gem "rbs", "~> 4.2"
+  gem "rbs", "~> 4.3"
 end
 
 # RuboCop and Steep, which bring newer json and uri gems with them.
 group :lint do
-  gem "rubocop", "~> 1.92"
+  gem "rubocop", "~> 1.93"
   gem "rubocop-minitest", "~> 0.41"
   gem "rubocop-rake", "~> 0.7"
-  gem "steep", "~> 2.1"
+  gem "steep", "~> 2.2"
 end
