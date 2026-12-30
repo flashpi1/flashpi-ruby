@@ -33,6 +33,10 @@ class OperationsTest < Minitest::Test
     "certificatesList" => "issuers.certificates.list",
     "certificatesGet" => "issuers.certificates.get",
     "certificatesDelete" => "issuers.certificates.delete",
+    "certificateUploadLinksCreate" => "issuers.certificate_upload_links.create",
+    "certificateUploadLinksList" => "issuers.certificate_upload_links.list",
+    "certificateUploadLinksGet" => "issuers.certificate_upload_links.get",
+    "certificateUploadLinksRevoke" => "issuers.certificate_upload_links.revoke",
     "issuerOnboardingsCreate" => "issuer_onboardings.create",
     "issuerOnboardingsGet" => "issuer_onboardings.get",
     "issuerOnboardingsComplete" => "issuer_onboardings.complete",
@@ -113,7 +117,7 @@ class OperationsTest < Minitest::Test
   end
 
   def test_maps_every_operation_of_the_contract_and_nothing_else
-    assert_equal 50, OPERATION_LIST.size
+    assert_equal 54, OPERATION_LIST.size
     assert_equal OPERATION_LIST.map(&:id).sort, OPERATIONS.keys.sort
   end
 
@@ -124,7 +128,7 @@ class OperationsTest < Minitest::Test
       resource, method = resource_of(client, route)
       expected[resource.class] << method
     end
-    nested = %i[establishments certificates emission_points deliveries]
+    nested = %i[establishments certificates certificate_upload_links emission_points deliveries]
     expected.each do |klass, methods|
       inherited = klass.superclass.public_instance_methods(false) - [:with_response]
       actual = klass.public_instance_methods(false) + inherited

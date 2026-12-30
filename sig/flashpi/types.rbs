@@ -156,6 +156,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
 
     # A page of certificates, newest first.
     type certificate_list = {
@@ -195,6 +197,99 @@ module Flashpi
     # `deleted`: deleted by the customer. Its .p12 and password are gone; the certificate never
     # signs again and its revocation is not checked anymore.
     type certificate_status = "processing" | "accepted" | "rejected" | "deleted"
+
+    # What the person who uploaded the certificate authorized, by ticking it on the page of the
+    # link.
+    type certificate_upload_authorization = {
+      # Format: date-time.
+      acceptedAt: String,
+
+      # Version of the text: the day it changed.
+      version: String,
+
+      # The exact text they accepted.
+      text: String,
+
+      # IP address they accepted it from; null when it is not known.
+      ipAddress: String?
+    }
+
+    # A link you share with the holder of an issuer's signature, who uploads the .p12 and its
+    # password on a Flashpi page. It works 7 days and until a certificate uploaded with it is
+    # accepted.
+    type certificate_upload_link = {
+      # Format: uuid.
+      id: String,
+
+      # Format: uuid.
+      issuerId: String,
+
+      # Mode the uploaded certificate serves: the one of the API key that created it.
+      environment: certificate_upload_link_environment,
+
+      # `active`: it takes an upload. `verifying`: the last upload is being checked. `used`: its
+      # certificate was accepted. `expired`: its 7 days ended. `revoked`: you revoked it or created
+      # another one for the same issuer and mode. `attempts_exhausted`: every upload it allowed was
+      # rejected.
+      status: certificate_upload_link_status,
+
+      # The address to share. Only the response that creates the link has it: afterwards it is null,
+      # also in a retry with the same Idempotency-Key, because Flashpi does not keep it. If you lose
+      # it, create another link. Format: uri.
+      url: String?,
+
+      # Uploads left, of 10. A wrong password uses one.
+      attemptsLeft: Integer,
+
+      # The certificate of the last upload, accepted or not: read it with GET
+      # /v1/issuers/{issuerId}/certificates/{id}. Null while nobody has uploaded one. Format: uuid.
+      certificateId: String?,
+
+      # The authorization given with the last upload.
+      authorization: certificate_upload_authorization?,
+
+      # Format: date-time.
+      expiresAt: String,
+
+      # Format: date-time.
+      usedAt: String?,
+
+      # Format: date-time.
+      revokedAt: String?,
+
+      # Format: date-time.
+      createdAt: String
+    }
+
+    # Mode the uploaded certificate serves: the one of the API key that created it.
+    type certificate_upload_link_environment = "test" | "live"
+
+    # A page of certificate upload links, newest first.
+    type certificate_upload_link_list = {
+      data: Array[certificate_upload_link],
+      pagination: pagination
+    }
+
+    # `active`: it takes an upload. `verifying`: the last upload is being checked. `used`: its
+    # certificate was accepted. `expired`: its 7 days ended. `revoked`: you revoked it or created
+    # another one for the same issuer and mode. `attempts_exhausted`: every upload it allowed was
+    # rejected.
+    type certificate_upload_link_status = "active"
+      | "verifying"
+      | "used"
+      | "expired"
+      | "revoked"
+      | "attempts_exhausted"
+
+    # The query of `certificateUploadLinksList` (GET
+    # /v1/issuers/{issuerId}/certificate-upload-links).
+    type certificate_upload_links_list_query = {
+      # Maximum number of items to return. Default: `20`.
+      ?limit: Integer,
+
+      # The `pagination.nextCursor` of the previous page. Omit it for the first page.
+      ?cursor: String
+    }
 
     # Something to fix about an accepted certificate that does not stop it signing.
     type certificate_warning = {
@@ -240,7 +335,7 @@ module Flashpi
       ?taxProfile: issuer_tax_profile_input,
       ?branding: issuer_branding_input,
 
-      # As in POST /v1/issuers. Default: `true`.
+      # As in POST /v1/issuers. Default: `false`.
       ?sendEmailByDefault: bool
     }
 
@@ -441,8 +536,8 @@ module Flashpi
       ?branding: issuer_branding_input,
 
       # Default of a document request's `options.sendEmail`: true emails every authorized document
-      # (RIDE PDF and XML) to its buyer, false opts the issuer out. A request that sets
-      # `options.sendEmail` decides for itself. Default: `true`.
+      # (RIDE PDF and XML) to its buyer, false emails only the documents whose request asks for it.
+      # A request that sets `options.sendEmail` decides for itself. Default: `false`.
       ?sendEmailByDefault: bool
     }
 
@@ -573,6 +668,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -724,8 +821,8 @@ module Flashpi
       # Whether the email was requested.
       requested: bool,
 
-      # `not_requested` (opted out), `skipped` (no recipient), `queued` (sent once authorized), then
-      # `sent`, `delivered`, `bounced`, `complained` or `failed`.
+      # `not_requested` (nobody asked for it), `skipped` (no recipient), `queued` (sent once
+      # authorized), then `sent`, `delivered`, `bounced`, `complained` or `failed`.
       status: document_email_status,
       deliveries: Array[document_email_delivery],
 
@@ -769,8 +866,8 @@ module Flashpi
       | "complained"
       | "failed"
 
-    # `not_requested` (opted out), `skipped` (no recipient), `queued` (sent once authorized), then
-    # `sent`, `delivered`, `bounced`, `complained` or `failed`.
+    # `not_requested` (nobody asked for it), `skipped` (no recipient), `queued` (sent once
+    # authorized), then `sent`, `delivered`, `bounced`, `complained` or `failed`.
     type document_email_status = "not_requested"
       | "skipped"
       | "queued"
@@ -904,7 +1001,8 @@ module Flashpi
     # How Flashpi delivers the document once the SRI authorizes it.
     type document_options = {
       # Email the authorized document (PDF and XML) to the counterparty, when it has an email
-      # address. Defaults to the issuer's `sendEmailByDefault` (true unless the issuer opted out).
+      # address. Defaults to the issuer's `sendEmailByDefault` (false unless the issuer turned it
+      # on).
       ?sendEmail: bool,
 
       # Sync mode: wait for the SRI before answering. The response is 200 with the document once it
@@ -1306,6 +1404,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -1357,6 +1457,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -1569,8 +1671,8 @@ module Flashpi
       branding: issuer_branding,
 
       # Default of a document request's `options.sendEmail`: true emails every authorized document
-      # (RIDE PDF and XML) to its buyer, false opts the issuer out. A request that sets
-      # `options.sendEmail` decides for itself.
+      # (RIDE PDF and XML) to its buyer, false emails only the documents whose request asks for it.
+      # A request that sets `options.sendEmail` decides for itself.
       sendEmailByDefault: bool,
 
       # Format: date-time.
@@ -2122,8 +2224,8 @@ module Flashpi
       ?branding: issuer_branding_input,
 
       # Default of a document request's `options.sendEmail`: true emails every authorized document
-      # (RIDE PDF and XML) to its buyer, false opts the issuer out. A request that sets
-      # `options.sendEmail` decides for itself.
+      # (RIDE PDF and XML) to its buyer, false emails only the documents whose request asks for it.
+      # A request that sets `options.sendEmail` decides for itself.
       ?sendEmailByDefault: bool
     }
 
@@ -2167,6 +2269,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2398,6 +2502,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2433,6 +2539,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2517,6 +2625,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"
@@ -2642,6 +2752,8 @@ module Flashpi
       | "certificate.revoked"
       | "certificate.reactivated"
       | "certificate.deleted"
+      | "certificate.expiring"
+      | "certificate.expired"
       | "document.ride.generated"
       | "document.ride.failed"
       | "document.email.sent"

@@ -5,7 +5,7 @@ Ecuador, para Ruby.
 
 [English](https://github.com/flashpi1/flashpi-ruby/blob/main/README.en.md)
 
-- Las 50 operaciones de la API: los seis comprobantes, documentos (XML, RIDE en PDF, correo),
+- Las 54 operaciones de la API: los seis comprobantes, documentos (XML, RIDE en PDF, correo),
   exportaciones de documentos, emisores con establecimientos, puntos de emisión y certificados
   .p12, webhooks y eventos.
 - Un cliente (`Flashpi::Client`) que puedes compartir entre hilos y que reutiliza sus conexiones.
@@ -341,6 +341,25 @@ flujo con el .p12 nuevo: Flashpi reconoce el RUC (`existingIssuer`) y `complete`
 agrega el certificado. En cambio,
 `flashpi.issuers.certificates.upload(issuer_id, { file: ..., password: ... })` sube un
 certificado solo para el modo de la clave que usas (pruebas o producción).
+
+Para **pedirle la firma a su titular** (un trabajador, un cliente) sin que el .p12 ni la contraseña
+pasen por tus servidores, crea un enlace del emisor y compártelo:
+
+```ruby
+link = flashpi.issuers.certificate_upload_links.create(issuer_id)
+puts link[:url] # compártelo: solo viene en esta respuesta
+```
+
+Esa persona sube su firma en una página de Flashpi, sin crear un usuario, y acepta una autorización
+que puedes leer después en `link[:authorization]`. El enlace dura 7 días, sirve para una firma del
+RUC de ese emisor, en el modo de tu clave, y crear otro anula el anterior. Flashpi no guarda `url`:
+es `nil` en `get` y `list`, y también si se perdió la respuesta y el SDK reintentó. En ese caso,
+crea otro enlace. `certificate_upload_links.get` te dice en qué estado va, y `revoke` lo anula.
+Cuando se acepta la firma recibes `certificate.verified` o `certificate.pending`.
+
+Flashpi te avisa antes de que **venza una firma**: el evento `certificate.expiring` llega 30 y 7
+días antes, y `certificate.expired` cuando vence. `event[:data][:validUntil]` es la fecha. No hay
+aviso si el emisor ya tiene otra firma que dura más.
 
 Para **eliminar un certificado** (una firma que reemplazaste o una que subiste por error):
 

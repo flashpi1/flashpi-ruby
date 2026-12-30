@@ -80,6 +80,9 @@ module Flashpi
     # Paging of `issuers.certificates.list`.
     type certificate_list_params = certificates_list_query
 
+    # Paging of `issuers.certificate_upload_links.list`.
+    type certificate_upload_link_list_params = certificate_upload_links_list_query
+
     # Paging of `webhook_endpoints.list`.
     type webhook_endpoint_list_params = webhook_endpoints_list_query
 

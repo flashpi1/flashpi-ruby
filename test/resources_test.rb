@@ -142,6 +142,77 @@ class ResourcesTest < Minitest::Test
     assert_equal 2, api.sent.size
   end
 
+  # Only the first response of the creation has `url`: Flashpi does not keep it.
+  def test_creates_a_certificate_upload_link_with_its_url
+    api = fake_api(json_response(upload_link_body, 201), json_response(upload_link_body, 201))
+    link = api.client.issuers.certificate_upload_links.create(ID)
+    attempt = api.sent.first
+    assert_equal [:post, "/v1/issuers/#{ID}/certificate-upload-links"], [attempt.http_method, attempt.target]
+    assert_nil attempt.content
+    refute_nil attempt.headers["idempotency-key"]
+    assert_equal "https://flashpi.com.ec/app/certificate-upload#token=t0k3n", link[:url]
+    assert typed?(link, "::Flashpi::Types::certificate_upload_link")
+    refute typed?(link.merge(url: 1), "::Flashpi::Types::certificate_upload_link")
+    refute typed?(link.except(:attemptsLeft), "::Flashpi::Types::certificate_upload_link")
+    result = api.client.issuers.certificate_upload_links.with_response.create(ID, idempotency_key: "link-1")
+    assert_equal [201, upload_link_body], [result.status, result.data]
+    assert_equal "link-1", api.sent.last.headers["idempotency-key"]
+  end
+
+  # The retry sends the same Idempotency-Key, so it answers the same link, without its url.
+  def test_a_certificate_upload_link_has_no_url_when_the_first_response_was_lost
+    [network_error("socket hang up"), raw(503)].each do |lost|
+      api = fake_api(lost, json_response(upload_link_body.merge(url: nil), 201))
+      link = api.client.issuers.certificate_upload_links.create(ID)
+      assert_equal OTHER_ID, link[:id]
+      assert_includes link, :url
+      assert_nil link[:url]
+      assert_equal %i[post post], api.sent.map(&:http_method)
+      assert_equal 1, api.sent.map { |attempt| attempt.headers["idempotency-key"] }.uniq.size
+      assert typed?(link, "::Flashpi::Types::certificate_upload_link")
+    end
+  end
+
+  def test_reads_the_authorization_of_a_used_certificate_upload_link
+    authorization = { acceptedAt: "2026-12-31T10:00:00.000Z", version: "2026-12-30",
+                      text: "Autorizo a Ofertas S.A. a guardar esta firma.", ipAddress: "203.0.113.7" }
+    used = upload_link_body.merge(url: nil, status: "used", certificateId: ID, authorization:,
+                                  usedAt: "2026-12-31T10:00:09.000Z")
+    api = fake_api(json_response(used))
+    link = api.client.issuers.certificate_upload_links.get(ID, OTHER_ID)
+    attempt = api.sent.first
+    assert_equal [:get, "/v1/issuers/#{ID}/certificate-upload-links/#{OTHER_ID}"], [attempt.http_method, attempt.target]
+    assert_equal ["used", ID, authorization], link.values_at(:status, :certificateId, :authorization)
+    assert typed?(link, "::Flashpi::Types::certificate_upload_link")
+    assert typed?(authorization.merge(ipAddress: nil), "::Flashpi::Types::certificate_upload_authorization")
+    refute typed?(authorization.except(:text), "::Flashpi::Types::certificate_upload_authorization")
+  end
+
+  def test_lists_the_certificate_upload_links_of_an_issuer_across_pages
+    api = fake_api(page([upload_link_body.merge(id: "lnk_2", url: nil)], "cur_2"),
+                   page([upload_link_body.merge(id: "lnk_1", url: nil, status: "expired")]))
+    links = api.client.issuers.certificate_upload_links.list(ID, { limit: 1 })
+    assert_equal(%w[lnk_2 lnk_1], links.map { |link| link[:id] })
+    assert_equal ["/v1/issuers/#{ID}/certificate-upload-links?limit=1",
+                  "/v1/issuers/#{ID}/certificate-upload-links?limit=1&cursor=cur_2"], api.sent.map(&:target)
+    assert typed?({ limit: 20, cursor: "c" }, "::Flashpi::Types::certificate_upload_link_list_params")
+  end
+
+  def test_revokes_a_certificate_upload_link_and_returns_it
+    revoked = upload_link_body.merge(url: nil, status: "revoked", revokedAt: "2026-12-30T16:00:00.000Z")
+    api = fake_api(json_response(revoked))
+    link = api.client.issuers.certificate_upload_links.revoke(ID, OTHER_ID)
+    attempt = api.sent.first
+    assert_equal [:delete, "/v1/issuers/#{ID}/certificate-upload-links/#{OTHER_ID}"],
+                 [attempt.http_method, attempt.target]
+    assert_nil attempt.content
+    refute attempt.headers.key?("idempotency-key")
+    assert_equal revoked, link
+    assert typed?(%w[active verifying used expired revoked attempts_exhausted],
+                  "::Array[::Flashpi::Types::certificate_upload_link_status]")
+    refute typed?("deleted", "::Flashpi::Types::certificate_upload_link_status")
+  end
+
   def test_creates_an_export_with_an_idempotency_key_its_retry_repeats
     body = { issuerId: ID, issueDateFrom: "2026-11-01", issueDateTo: "2026-11-30" }
     api = fake_api(network_error, json_response(export_body, 202))
@@ -346,6 +417,14 @@ class ResourcesTest < Minitest::Test
       validUntil: "2028-01-01T00:00:00.000Z", sha256Fingerprint: "ab" * 32, ruc: "1790012345001", revocation: nil,
       rejection: nil, warnings:, deletedAt: nil, createdAt: "2026-11-24T10:00:00.000Z",
       updatedAt: "2026-11-24T10:00:00.000Z" }
+  end
+
+  # An open certificate upload link as the API returns it from its creation.
+  def upload_link_body
+    { id: OTHER_ID, issuerId: ID, environment: "live", status: "active",
+      url: "https://flashpi.com.ec/app/certificate-upload#token=t0k3n", attemptsLeft: 10, certificateId: nil,
+      authorization: nil, expiresAt: "2027-01-06T15:00:00.000Z", usedAt: nil, revokedAt: nil,
+      createdAt: "2026-12-30T15:00:00.000Z" }
   end
 
   # A `queued` export as the API returns it from its creation.
