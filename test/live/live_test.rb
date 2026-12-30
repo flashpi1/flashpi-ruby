@@ -59,7 +59,11 @@ class LiveTest < Minitest::Test
   end
 
   def test_0_reads_the_api_status
-    assert_equal({ status: "operational" }, @flashpi.status.get)
+    status = @flashpi.status.get
+    assert_equal "operational", status[:status]
+    %i[test production].each do |environment|
+      assert_includes %w[operational degraded outage unknown], status.dig(:sri, environment, :status)
+    end
   end
 
   def test_1_rejects_an_invalid_invoice_with_field_errors_in_spanish
