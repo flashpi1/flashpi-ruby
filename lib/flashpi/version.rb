@@ -2,5 +2,5 @@
 
 module Flashpi
   # The version of this gem, updated by release-please on every release.
-  VERSION = "0.3.1"
+  VERSION = "0.4.0"
 end

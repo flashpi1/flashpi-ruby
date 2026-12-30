@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/flashpi1/flashpi-ruby/compare/v0.3.1...v0.4.0) (2026-12-30)
+
+
+### Features
+
+* links to ask an issuer's holder for the signature, and the events before it expires ([fb46f95](https://github.com/flashpi1/flashpi-ruby/commit/fb46f95ac8fa4a0fc3fbc2f6dc160afa53fd8e70))
+* links to ask an issuer's holder for the signature, and the events before it expires ([7e798ef](https://github.com/flashpi1/flashpi-ruby/commit/7e798efca3ffd630d402e01493d83499bcda8853))
+
 ## [0.3.1](https://github.com/flashpi1/flashpi-ruby/compare/v0.3.0...v0.3.1) (2026-12-03)
 
 
