@@ -136,6 +136,53 @@ module Flashpi
       end
     end
 
+    # Links you share with the holder of an issuer's signature, who uploads the .p12 and its
+    # password on a Flashpi page, with no user: neither goes through your servers.
+    class CertificateUploadLinks < Internal::Resource
+      PATH = "/v1/issuers/{}/certificate-upload-links"
+      ITEM = "/v1/issuers/{}/certificate-upload-links/{}"
+
+      response_methods :create, :list, :get, :revoke
+
+      # Creates a link for the issuer, for the mode of the API key (test or live), and revokes the
+      # one that was open for the same issuer and mode. It works 7 days and until a certificate
+      # uploaded with it is accepted, which must be for the issuer's RUC; the holder has 10
+      # uploads.
+      #
+      # Share its `url` yourself: Flashpi writes to nobody. Only this response has it, and Flashpi
+      # does not keep it. So `url` is nil when the SDK retried because the first response was lost
+      # (the retry sends the same `Idempotency-Key`), and in `get` and `list`: create another link
+      # then.
+      #
+      # @return [Hash{Symbol => Object}] the link
+      def create(issuer_id, **options)
+        send_request(operation(:post, PATH, issuer_id, options:))
+      end
+
+      # Lists the links of an issuer, newest first.
+      #
+      # @return [Flashpi::Page]
+      def list(issuer_id, params = nil, **options)
+        paginate(operation(:get, PATH, issuer_id, query: params, options:))
+      end
+
+      # Retrieves a link: its `status`, the certificate of its last upload (`certificateId`) and
+      # the authorization the holder accepted (`authorization`). To follow it without asking,
+      # listen to `certificate.verified` and `certificate.pending`.
+      #
+      # @return [Hash{Symbol => Object}] the link
+      def get(issuer_id, link_id, **options)
+        send_request(operation(:get, ITEM, issuer_id, link_id, options:))
+      end
+
+      # Revokes a link at once and returns it. A certificate that is already being verified goes on.
+      #
+      # @return [Hash{Symbol => Object}] the revoked link
+      def revoke(issuer_id, link_id, **options)
+        send_request(operation(:delete, ITEM, issuer_id, link_id, options:))
+      end
+    end
+
     # The issuers (RUCs) of the account, with their establishments, emission points and .p12
     # certificates. Needs an account-scoped API key with read_write access, also to read.
     class Issuers < Internal::Resource
@@ -148,11 +195,15 @@ module Flashpi
       attr_reader :establishments
       # @return [Certificates] the .p12 certificates of an issuer
       attr_reader :certificates
+      # @return [CertificateUploadLinks] links that let the holder of an issuer's signature upload it
+      #   on a Flashpi page
+      attr_reader :certificate_upload_links
 
       def initialize(engine)
         super
         @establishments = Establishments.new(engine)
         @certificates = Certificates.new(engine)
+        @certificate_upload_links = CertificateUploadLinks.new(engine)
       end
 
       # Creates an issuer. To start from its .p12 instead, see `issuer_onboardings`.

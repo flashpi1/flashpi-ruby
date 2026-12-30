@@ -402,6 +402,73 @@ module Flashpi
       ) -> APIResponse[Types::certificate]
     end
 
+    # Links the holder of an issuer's signature uploads it with, on a Flashpi page.
+    class CertificateUploadLinks < Internal::Resource
+      PATH: String
+      ITEM: String
+
+      def with_response: () -> CertificateUploadLinks::WithResponse
+
+      def create: (
+        String issuer_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Types::certificate_upload_link
+
+      def list: (
+        String issuer_id,
+        ?Types::certificate_upload_link_list_params? params,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Page[Types::certificate_upload_link]
+
+      def get: (
+        String issuer_id,
+        String link_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Types::certificate_upload_link
+
+      def revoke: (
+        String issuer_id,
+        String link_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> Types::certificate_upload_link
+    end
+
+    # `CertificateUploadLinks`'s methods, returning an APIResponse with the HTTP status, headers and request id.
+    class CertificateUploadLinks::WithResponse < Internal::ResponseView
+      def initialize: (CertificateUploadLinks resource) -> void
+
+      def create: (
+        String issuer_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Types::certificate_upload_link]
+
+      def list: (
+        String issuer_id,
+        ?Types::certificate_upload_link_list_params? params,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Page[Types::certificate_upload_link]]
+
+      def get: (
+        String issuer_id,
+        String link_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Types::certificate_upload_link]
+
+      def revoke: (
+        String issuer_id,
+        String link_id,
+        ?idempotency_key: String?, ?timeout: Types::seconds?, ?max_retries: Integer?,
+        ?language: Types::request_language?, ?correlation_id: String?, ?extra_headers: Types::headers?
+      ) -> APIResponse[Types::certificate_upload_link]
+    end
+
     # The issuers (RUCs) of the account, with their establishments, emission points and .p12 certificates.
     class Issuers < Internal::Resource
       PATH: String
@@ -409,6 +476,7 @@ module Flashpi
 
       attr_reader establishments: Establishments
       attr_reader certificates: Certificates
+      attr_reader certificate_upload_links: CertificateUploadLinks
       def initialize: (Internal::Engine engine) -> void
 
       def with_response: () -> Issuers::WithResponse

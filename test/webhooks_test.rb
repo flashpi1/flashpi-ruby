@@ -223,8 +223,9 @@ class WebhooksTest < Minitest::Test
     refute event.key?(:data)
   end
 
-  # The events of exports carry the export; `certificate.deleted` carries the deleted certificate.
-  def test_unwrap_returns_the_events_of_exports_and_deleted_certificates
+  # The events of exports carry the export; those of certificates carry the certificate, with the
+  # `validUntil` of one that expires.
+  def test_unwrap_returns_the_events_of_exports_and_certificates
     export = { id: "019ad8c4-5b20-7e1f-a3c4-2d6e8f0a1b2c", issuerId: FLASHPI.id, environment: "live",
                status: "completed", issueDateFrom: "2026-11-01", issueDateTo: "2026-11-30", documentCount: 2,
                processedCount: 2, xmlCount: 2, pdfCount: 1, sizeBytes: 48_213, failureCode: nil,
@@ -238,9 +239,14 @@ class WebhooksTest < Minitest::Test
                     validUntil: "2028-01-15T00:00:00.000Z", sha256Fingerprint: "ab" * 32, ruc: "1700000001001",
                     revocation: nil, rejection: nil, warnings: [], deletedAt: "2026-12-02T15:00:00.000Z",
                     createdAt: "2026-11-24T10:00:00.000Z", updatedAt: "2026-12-02T15:00:00.000Z" }
+    expiring = certificate.merge(status: "accepted", usable: true, validUntil: "2027-01-01T15:00:00.000Z",
+                                 deletedAt: nil)
+    expired = expiring.merge(usable: false, validUntil: "2026-12-02T15:00:00.000Z")
     events = [["export.completed", "live", export, "::Flashpi::Types::export_event"],
               ["export.failed", "live", failed, "::Flashpi::Types::export_event"],
-              ["certificate.deleted", "test", certificate, "::Flashpi::Types::certificate_event"]]
+              ["certificate.deleted", "test", certificate, "::Flashpi::Types::certificate_event"],
+              ["certificate.expiring", "test", expiring, "::Flashpi::Types::certificate_event"],
+              ["certificate.expired", "test", expired, "::Flashpi::Types::certificate_event"]]
     events.each do |type, environment, data, shape|
       body = JSON.generate({ id: FLASHPI.id, type:, environment:, createdAt: "2026-12-02T15:04:20.000Z", data: })
       headers = headers_of(FLASHPI, sign(FLASHPI.secret, FLASHPI, body))
@@ -251,7 +257,7 @@ class WebhooksTest < Minitest::Test
       assert typed?(event, "::Flashpi::Types::event"), "#{type} is an event"
       assert typed?(event, "::Flashpi::Types::webhook_event"), "#{type} is a webhook_event"
     end
-    types = %w[certificate.deleted export.completed export.failed]
+    types = %w[certificate.deleted certificate.expiring certificate.expired export.completed export.failed]
     %w[event_type create_webhook_endpoint_enabled_events_item update_webhook_endpoint_enabled_events_item
        webhook_endpoint_enabled_events_item events_list_query_type webhook_delivery_event_type].each do |name|
       assert typed?(types, "::Array[::Flashpi::Types::#{name}]"), "#{name} lists the new types"

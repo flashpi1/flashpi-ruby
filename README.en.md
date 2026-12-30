@@ -5,7 +5,7 @@ Ecuador's SRI.
 
 [Español](https://github.com/flashpi1/flashpi-ruby/blob/main/README.md)
 
-- The 50 operations of the API: the six document types, documents (XML, RIDE PDF, email),
+- The 54 operations of the API: the six document types, documents (XML, RIDE PDF, email),
   exports of documents, issuers with establishments, emission points and .p12 certificates,
   webhooks and events.
 - One client (`Flashpi::Client`) you can share between threads, which reuses its connections.
@@ -338,6 +338,26 @@ To **renew an issuer's signature** for test and live mode at once, run the same 
 new .p12: Flashpi recognizes the RUC (`existingIssuer`) and `complete` with no data adds the
 certificate. `flashpi.issuers.certificates.upload(issuer_id, { file: ..., password: ... })`,
 instead, uploads a certificate for the mode of the key you use only (test or live).
+
+To **ask the holder for the signature** (a worker, a customer) without the .p12 or its password
+going through your servers, create a link for the issuer and share it:
+
+```ruby
+link = flashpi.issuers.certificate_upload_links.create(issuer_id)
+puts link[:url] # share it: only this response has it
+```
+
+That person uploads the signature on a Flashpi page, with no user, and accepts an authorization you
+can read later in `link[:authorization]`. The link works 7 days and for one signature of that
+issuer's RUC, in the mode of your key, and creating another one revokes it. Flashpi does not keep
+`url`: it is `nil` in `get` and `list`, and also when the response was lost and the SDK retried. In
+that case, create another link. `certificate_upload_links.get` tells you its status, and `revoke`
+revokes it. When the signature is accepted you receive `certificate.verified` or
+`certificate.pending`.
+
+Flashpi tells you before a **signature expires**: the `certificate.expiring` event comes 30 and 7
+days before, and `certificate.expired` when it expires. `event[:data][:validUntil]` is the date.
+There is no notice when the issuer already has another signature that lasts longer.
 
 To **delete a certificate** (a signature you replaced, or one uploaded by mistake):
 
