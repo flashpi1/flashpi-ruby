@@ -240,7 +240,7 @@ module Flashpi
       ?taxProfile: issuer_tax_profile_input,
       ?branding: issuer_branding_input,
 
-      # As in POST /v1/issuers. Default: `true`.
+      # As in POST /v1/issuers. Default: `false`.
       ?sendEmailByDefault: bool
     }
 
@@ -441,8 +441,8 @@ module Flashpi
       ?branding: issuer_branding_input,
 
       # Default of a document request's `options.sendEmail`: true emails every authorized document
-      # (RIDE PDF and XML) to its buyer, false opts the issuer out. A request that sets
-      # `options.sendEmail` decides for itself. Default: `true`.
+      # (RIDE PDF and XML) to its buyer, false emails only the documents whose request asks for it.
+      # A request that sets `options.sendEmail` decides for itself. Default: `false`.
       ?sendEmailByDefault: bool
     }
 
@@ -724,8 +724,8 @@ module Flashpi
       # Whether the email was requested.
       requested: bool,
 
-      # `not_requested` (opted out), `skipped` (no recipient), `queued` (sent once authorized), then
-      # `sent`, `delivered`, `bounced`, `complained` or `failed`.
+      # `not_requested` (nobody asked for it), `skipped` (no recipient), `queued` (sent once
+      # authorized), then `sent`, `delivered`, `bounced`, `complained` or `failed`.
       status: document_email_status,
       deliveries: Array[document_email_delivery],
 
@@ -769,8 +769,8 @@ module Flashpi
       | "complained"
       | "failed"
 
-    # `not_requested` (opted out), `skipped` (no recipient), `queued` (sent once authorized), then
-    # `sent`, `delivered`, `bounced`, `complained` or `failed`.
+    # `not_requested` (nobody asked for it), `skipped` (no recipient), `queued` (sent once
+    # authorized), then `sent`, `delivered`, `bounced`, `complained` or `failed`.
     type document_email_status = "not_requested"
       | "skipped"
       | "queued"
@@ -904,7 +904,8 @@ module Flashpi
     # How Flashpi delivers the document once the SRI authorizes it.
     type document_options = {
       # Email the authorized document (PDF and XML) to the counterparty, when it has an email
-      # address. Defaults to the issuer's `sendEmailByDefault` (true unless the issuer opted out).
+      # address. Defaults to the issuer's `sendEmailByDefault` (false unless the issuer turned it
+      # on).
       ?sendEmail: bool,
 
       # Sync mode: wait for the SRI before answering. The response is 200 with the document once it
@@ -1569,8 +1570,8 @@ module Flashpi
       branding: issuer_branding,
 
       # Default of a document request's `options.sendEmail`: true emails every authorized document
-      # (RIDE PDF and XML) to its buyer, false opts the issuer out. A request that sets
-      # `options.sendEmail` decides for itself.
+      # (RIDE PDF and XML) to its buyer, false emails only the documents whose request asks for it.
+      # A request that sets `options.sendEmail` decides for itself.
       sendEmailByDefault: bool,
 
       # Format: date-time.
@@ -2122,8 +2123,8 @@ module Flashpi
       ?branding: issuer_branding_input,
 
       # Default of a document request's `options.sendEmail`: true emails every authorized document
-      # (RIDE PDF and XML) to its buyer, false opts the issuer out. A request that sets
-      # `options.sendEmail` decides for itself.
+      # (RIDE PDF and XML) to its buyer, false emails only the documents whose request asks for it.
+      # A request that sets `options.sendEmail` decides for itself.
       ?sendEmailByDefault: bool
     }
 
